@@ -17,6 +17,8 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 | Logging | Spring Boot **structured logging** (ECS JSON) fan-out: console + daily-rolling `log-<date>.log`/`.json` files + App Insights (agent ships Logback records); config-driven level; `X-Correlation-Id` on every record |
 | Image | Multi-stage Temurin 21 JDK build → `eclipse-temurin:21-jre`, layered jar, non-root |
 | Hardening | Read-only root FS + writable `/tmp` emptyDir, drop ALL caps, no-priv-esc, runAsNonRoot, seccomp `RuntimeDefault` |
+| Browser websites (CORS) | `app.allowed-origins` is empty in every environment, so no reply carries an origin header. To let a browser call the app, list the websites (comma-separated) in that environment's `application-{profile}.yml`, or set `APP_ALLOWED_ORIGINS` in the `env` list of that environment's chart values file, which wins over the file. Only the listed websites are allowed, with any method and any header and never credentials; a browser call from any other website is refused (403) |
+| Caching | Every reply says `Cache-Control: no-store` (`NoStoreFilter`), health and error replies included |
 | Supply chain | Pinned deps + OWASP `dependency-check` CI gate |
 | Shutdown | `server.shutdown=graceful` — Tomcat drains in-flight requests on `SIGTERM` |
 
@@ -28,9 +30,9 @@ Dockerfile                    # multi-stage, layered jar, App Insights agent, no
 applicationinsights.json      # agent self-diagnostics -> console (read-only FS friendly), health calls not recorded
 src/main/java/com/pellerex/api # Application, controllers, config, web advice, model
 src/main/resources             # application.yml + application-{staging,production,qualityassurance}.yml
-src/test/java/com/pellerex/api # health, sample+validation, configtree secret, config fail-fast tests
+src/test/java/com/pellerex/api # health, sample+validation, configtree secret, website list, no-store tests
 infrastructure/
-  Helm/                        # Deployment+Service(ClusterIP 80-><port-number>)+Ingress+ServiceAccount, health probes
+  Helm/                        # Deployment+Service(ClusterIP 80-><port-number>)+ServiceAccount, health probes; reached only through the Pellerex gateway inside the cluster, no public address
   secret-provider-class-*.yaml # CSI SecretProviderClass per env (file mount only)
   azure-containers-pipelines.yml # unit tests -> test-coverage artifact -> mvn verify -> dependency-check -> docker build -> push
 ```

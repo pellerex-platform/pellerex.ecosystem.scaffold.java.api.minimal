@@ -22,8 +22,11 @@ spring:
     import: "optional:configtree:${SECRETS_MOUNT_PATH:/mnt/secrets-store}/"
 
 app:
-  # Required, boot-validated (JV-D21). Comma-separated CORS origins.
-  allowed-origins: "https://www.pellerex.com"
+  # The websites a browser may call this app from (CORS), comma-separated, for example
+  # "https://www.example.com,https://admin.example.com". Empty: the app sends no origin headers.
+  # Set it per environment in application-{profile}.yml, or with the APP_ALLOWED_ORIGINS
+  # environment variable (add it to env in the chart's values file), which wins over the files.
+  allowed-origins: ""
 
 # Config-as-code for the log sinks (JV-D7 parity). Precedence: env var > profile yml > default.
 # logback-spring.xml reads these via <springProperty>.

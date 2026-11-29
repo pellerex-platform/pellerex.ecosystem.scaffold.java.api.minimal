@@ -1,6 +1,7 @@
 # Production profile (SPRING_PROFILES_ACTIVE=production).
 app:
-  allowed-origins: "https://www.pellerex.com"
+  # Websites a browser may call this app from in this environment (see application.yml).
+  allowed-origins: ""
 
 logging:
   level:
