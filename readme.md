@@ -13,7 +13,7 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 | Health | Plain `@RestController` at `/health/{startup,live,ready}` (root, no `/api`, not Actuator), answering `Healthy` (200) or `Unhealthy` (503) from the health test `HealthTester` runs once a minute; one log line per test. A new app has nothing to test: add a `HealthCheck` bean for what it cannot work without. The chart's Kubernetes checks take a pod out of traffic after two failed checks and restart it after five |
 | Config | `application-{profile}.yml` + `@Validated @ConfigurationProperties` → **fail-fast at boot** |
 | Secrets | CSI tmpfs **file mount** read via `spring.config.import=configtree:/mnt/secrets-store/` — no `secretObjects`, no env-var secrets |
-| Telemetry | **Codeless** App Insights Java agent (`-javaagent`), `APPLICATIONINSIGHTS_CONNECTION_STRING` from the tokenised env. Calls to the three health addresses are not recorded as requests (sampling overrides in `applicationinsights.json`) |
+| Telemetry | **Codeless** App Insights Java agent (`-javaagent`), `APPLICATIONINSIGHTS_CONNECTION_STRING` from the tokenised env. Calls to the three health addresses are not recorded as requests (sampling overrides in `applicationinsights.json`). No request record and no outgoing call record keeps the part of the address after the question mark (an attribute processor in the same file deletes `url.query` and cuts `url.full` at the `?`) |
 | Logging | Spring Boot **structured logging** (ECS JSON) fan-out: console + daily-rolling `log-<date>.log`/`.json` files + App Insights (agent ships Logback records); config-driven level; `X-Correlation-Id` on every record |
 | Image | Multi-stage Temurin 21 JDK build → `eclipse-temurin:21-jre`, layered jar, non-root |
 | Hardening | Read-only root FS + writable `/tmp` emptyDir, drop ALL caps, no-priv-esc, runAsNonRoot, seccomp `RuntimeDefault` |
@@ -27,7 +27,7 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 ```
 pom.xml                       # Spring Boot 3.5, pinned deps, OWASP dependency-check gate
 Dockerfile                    # multi-stage, layered jar, App Insights agent, non-root, unit-tests stage
-applicationinsights.json      # agent self-diagnostics -> console (read-only FS friendly), health calls not recorded
+applicationinsights.json      # agent self-diagnostics -> console (read-only FS friendly), health calls not recorded, no query text in records
 src/main/java/com/pellerex/api # Application, controllers, config, web advice, model
 src/main/resources             # application.yml + application-{staging,production,qualityassurance}.yml
 src/test/java/com/pellerex/api # health, sample+validation, configtree secret, website list, no-store tests
