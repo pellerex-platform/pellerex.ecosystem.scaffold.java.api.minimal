@@ -7,20 +7,20 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 /** With the website list the template ships (empty), the app starts and sends no origin header
  *  to a browser, whichever website the call comes from. */
+@AutoConfigureRestTestClient
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class WebConfigEmptyWebsiteListTest {
 
     @Autowired
-    private TestRestTemplate http;
+    private RestTestClient http;
 
     @Autowired
     private AppProperties appProperties;
@@ -29,31 +29,33 @@ class WebConfigEmptyWebsiteListTest {
     void appStart_Succeeds_WhenTheWebsiteListIsEmpty() {
         assertThat(appProperties.getAllowedOrigins()).isEmpty();
         // Started and serving: the startup address answers, Healthy or not yet
-        assertThat(http.getForEntity("/health/startup", String.class).getStatusCode().value())
+        assertThat(http.get().uri("/health/startup").exchange().returnResult().getStatus().value())
                 .isIn(200, 503);
     }
 
     @Test
     void reply_CarriesNoOriginHeader_WhenTheWebsiteListIsEmpty() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setOrigin("https://example.com");
+        EntityExchangeResult<String> reply = http.get()
+                .uri("/v1/hello")
+                .headers(headers -> headers.setOrigin("https://example.com"))
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> reply =
-                http.exchange("/v1/hello", HttpMethod.GET, new HttpEntity<>(headers), String.class);
-
-        assertThat(reply.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(reply.getHeaders()).doesNotContainKey("Access-Control-Allow-Origin");
+        assertThat(reply.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(reply.getResponseHeaders().containsHeader("Access-Control-Allow-Origin")).isFalse();
     }
 
     @Test
     void browserCheckBeforeACall_GetsNoOriginHeader_WhenTheWebsiteListIsEmpty() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setOrigin("https://example.com");
-        headers.setAccessControlRequestMethod(HttpMethod.POST);
+        EntityExchangeResult<String> reply = http.options()
+                .uri("/v1/echo")
+                .headers(headers -> {
+                    headers.setOrigin("https://example.com");
+                    headers.setAccessControlRequestMethod(HttpMethod.POST);
+                })
+                .exchange()
+                .returnResult(String.class);
 
-        ResponseEntity<String> reply =
-                http.exchange("/v1/echo", HttpMethod.OPTIONS, new HttpEntity<>(headers), String.class);
-
-        assertThat(reply.getHeaders()).doesNotContainKey("Access-Control-Allow-Origin");
+        assertThat(reply.getResponseHeaders().containsHeader("Access-Control-Allow-Origin")).isFalse();
     }
 }

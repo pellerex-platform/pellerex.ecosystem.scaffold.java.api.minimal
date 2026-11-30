@@ -8,7 +8,7 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 
 | Concern | How |
 |---|---|
-| Framework | Spring Boot 3.5 (REST, embedded Tomcat), JDK 21 |
+| Framework | Spring Boot 4.2 (REST, embedded Tomcat), JDK 21 |
 | Port | The `<port-number>` token (`server.port`, Dockerfile `EXPOSE`, Helm `targetPort`), provisioned platform-wide |
 | Health | Plain `@RestController` at `/health/{startup,live,ready}` (root, no `/api`, not Actuator), answering `Healthy` (200) or `Unhealthy` (503) from the health test `HealthTester` runs once a minute; one log line per test. A new app has nothing to test: add a `HealthCheck` bean for what it cannot work without. The chart's Kubernetes checks take a pod out of traffic after two failed checks and restart it after five |
 | Config | `application-{profile}.yml` + `@Validated @ConfigurationProperties` → **fail-fast at boot** |
@@ -25,7 +25,7 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 ## Layout
 
 ```
-pom.xml                       # Spring Boot 3.5, pinned deps, OWASP dependency-check gate
+pom.xml                       # Spring Boot 4.2, pinned deps, OWASP dependency-check gate
 Dockerfile                    # multi-stage, layered jar, App Insights agent, non-root, unit-tests stage
 applicationinsights.json      # agent self-diagnostics -> console (read-only FS friendly), health calls not recorded, no query text in records
 src/main/java/com/pellerex/api # Application, controllers, config, web advice, model
