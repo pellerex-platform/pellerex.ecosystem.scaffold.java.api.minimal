@@ -44,6 +44,25 @@
       "level": "INFO"
     }
   },
+  "preview": {
+    "processors": [
+      {
+        "type": "attribute",
+        "actions": [
+          {
+            "key": "url.query",
+            "action": "delete"
+          },
+          {
+            "key": "url.full",
+            "pattern": "\\?.*",
+            "replace": "",
+            "action": "mask"
+          }
+        ]
+      }
+    ]
+  },
   "selfDiagnostics": {
     "destination": "console",
     "level": "WARN"
