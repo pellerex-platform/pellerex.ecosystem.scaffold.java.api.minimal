@@ -79,9 +79,15 @@ service:
 # JVM-sized requests/limits (JV-D14 / J13). The JVM floor is higher than the other languages;
 # the cross-language reference values are too small and would OOMKill on startup.
 # -XX:MaxRAMPercentage=75 keeps the heap inside the 1Gi limit.
+# In the test and staging areas, which the rate card does not bill (BILL-D4), the app books
+# less than in production (the owner's ask of 1 Dec 2026, "in staging, reduce the reservations
+# for everything"): CPU 10m, and memory 512Mi as before, since one and a half times the 363Mi a
+# Java app made from this template held in its test area on the staging cluster at 11:45 on 1
+# Dec 2026 comes to more. One reading on a quiet weekday; the limits are unchanged, and the
+# production file keeps its own sizing.
 resources:
   requests:
-    cpu: 250m
+    cpu: 10m
     memory: 512Mi
   limits:
     cpu: "1"
