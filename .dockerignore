@@ -14,6 +14,5 @@ infrastructure/
 !infrastructure/Helm/
 *.md
 .DS_Store
-# dependency-check / test reports
-**/dependency-check-report.*
+# test reports
 **/surefire-reports/
