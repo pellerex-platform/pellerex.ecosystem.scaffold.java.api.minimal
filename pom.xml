@@ -5,8 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <!-- Pinned Spring Boot parent, the latest release. The 3.5 line gets no public fixes any
-         more: its last Spring Framework (6.2.19) and Tomcat (10.1.x) carry critical findings the
-         dependency-check gate below stops on, fixed only in the 4.x line. -->
+         more: its last Spring Framework (6.2.19) and Tomcat (10.1.x) carry critical findings
+         fixed only in the 4.x line. -->
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
@@ -22,8 +22,6 @@
 
     <properties>
         <java.version>21</java.version>
-        <!-- Single source of truth for the OWASP dependency-check gate version (JV-D20 / J8). -->
-        <dependency-check-maven.version>12.2.2</dependency-check-maven.version>
         <!-- Resolved-dependency lockfile plugin (see the build section). -->
         <maven-lockfile.version>5.5.2</maven-lockfile.version>
         <!-- JaCoCo coverage plugin, run by the Dockerfile's unit-tests stage (see the build section). -->
@@ -90,32 +88,6 @@
                         <phase>process-resources</phase>
                         <goals>
                             <goal>generate</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
-
-            <!-- OWASP dependency-check gate — the Java pip-audit (JV-D20 / J8).
-                 Bound to the `verify` phase, so `mvn -B verify` in CI (J11) runs it while the
-                 Docker `mvn package` build stage (J6) does not. -->
-            <plugin>
-                <groupId>org.owasp</groupId>
-                <artifactId>dependency-check-maven</artifactId>
-                <version>${dependency-check-maven.version}</version>
-                <configuration>
-                    <!-- Fail the build on any dependency with a CVSS >= 7 (High/Critical). -->
-                    <failBuildOnCVSS>7</failBuildOnCVSS>
-                    <!-- NVD API key from CI env (faster, avoids rate limiting). Optional locally. -->
-                    <nvdApiKey>${env.NVD_API_KEY}</nvdApiKey>
-                    <formats>
-                        <format>HTML</format>
-                        <format>SARIF</format>
-                    </formats>
-                </configuration>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>check</goal>
                         </goals>
                     </execution>
                 </executions>

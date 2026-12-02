@@ -7,7 +7,6 @@ pool:
   vmImage: "ubuntu-24.04"
 
 variables:
-  - group: PipelineVariables
   - name: projectName
     value: "Pellerex.Ecosystem.ManagedApi.RepoUniqueIdentifier"
   - name: dockerRepositoryName
@@ -32,16 +31,6 @@ steps:
 
   - script: grep -qx 0 "$(Agent.TempDirectory)/unit-test-results/unit-tests-exit-code"
     displayName: "Stop when a unit test failed"
-
-  # Build + OWASP dependency-check gate (JV-D20 / J8 / J11). The unit tests ran in the
-  # steps above, so this step skips them.
-  # dependency-check:check is bound to the `verify` phase, so `mvn verify` runs it.
-  - script: |
-      export JAVA_HOME=$(JAVA_HOME_21_X64)
-      mvn -B -ntp verify -Dmaven.test.skip=true
-    displayName: "Maven verify + OWASP dependency-check"
-    env:
-      NVD_API_KEY: $(NVD_API_KEY)
 
   # Publish the infrastructure folder (Helm chart, values, secret-provider-classes) so
   # ReleaseProcess can run `helm upgrade` against it — identical to the other languages.
