@@ -78,7 +78,11 @@ service:
 
 # JVM-sized requests/limits (JV-D14 / J13). The JVM floor is higher than the other languages;
 # the cross-language reference values are too small and would OOMKill on startup.
-# -XX:MaxRAMPercentage=75 keeps the heap inside the 1Gi limit.
+# -XX:MaxRAMPercentage=75 keeps the heap inside the 1Gi limit. The processor request stays at
+# 250m where the other templates set aside 60m: a copy needs about 20 processor seconds to start,
+# and at 60m on a busy node it never started inside its two-minute startup window (staging,
+# 17 Dec 2026). Each stack sets aside what it needs, and its slots are counted from what it sets
+# aside (the owner's A of 17 Dec 2026). The limit of 1 core is the most a copy may use.
 resources:
   requests:
     cpu: 250m
