@@ -54,6 +54,23 @@ class ApplicationInsightsSettingsTest {
     }
 
     /**
+     * The agent keeps a record of every call the app serves, however busy the app is: telemetry
+     * keeps every row (the owner's rule of 6 Nov 2026, for the templates from 18 Dec 2026). With no
+     * percentage, agent 3.7.9 keeps about 5 requests a second and drops the rest; with a percentage
+     * it keeps that share of the calls, and 100 keeps all of them. A requestsPerSecond beside it
+     * would win and bring the limit back, so there is none.
+     */
+    @Test
+    void theAgentKeepsEveryRequest_WhenTheAppIsBusy() {
+        JsonNode sampling = settings().path("sampling");
+
+        assertThat(sampling.path("percentage").isNumber()).as("a sampling percentage").isTrue();
+        assertThat(sampling.path("percentage").asDouble()).isEqualTo(100.0);
+        assertThat(sampling.has("requestsPerSecond")).as("a requests a second limit").isFalse();
+        assertThat(sampling.has("limitPerSecond")).as("the older name of that limit").isFalse();
+    }
+
+    /**
      * The agent builds a request record's address from the path and, after a question mark, the
      * query text, which it keeps apart as url.query. The setting deletes url.query before the
      * record is sent, so the record keeps its path and loses the query text.
