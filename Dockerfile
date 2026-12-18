@@ -2,9 +2,12 @@
 
 # ---------------------------------------------------------------------------
 # Build stage: Temurin 21 JDK + Maven (JV-D15). Builds, extracts the
-# layered jar, and fetches the pinned App Insights agent.
+# layered jar, and fetches the pinned App Insights agent. It runs on the
+# build machine's own chip ($BUILDPLATFORM), never under emulation: the jar
+# and the agent are the same on either chip, and only the runtime stage is
+# built once for each chip type the image carries.
 # ---------------------------------------------------------------------------
-FROM maven:3.9.9-eclipse-temurin-21 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /build
 
 # Resolve dependencies first so they cache independently of source changes.
