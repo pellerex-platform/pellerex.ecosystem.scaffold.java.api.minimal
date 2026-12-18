@@ -48,9 +48,6 @@ serviceAccount:
 
 podAnnotations: {}
 
-# Graceful Tomcat drain window on SIGTERM (>= spring.lifecycle.timeout-per-shutdown-phase).
-terminationGracePeriodSeconds: 30
-
 # Pod-level hardening (JV-D20 / J14).
 podSecurityContext:
   runAsNonRoot: true
