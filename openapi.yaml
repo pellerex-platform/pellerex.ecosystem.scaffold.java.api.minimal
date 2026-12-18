@@ -89,7 +89,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SampleResponse"
         "400":
-          description: Validation failure (blank or oversized message).
+          description: Validation failure (blank or oversized message), or a body that cannot be read.
 components:
   schemas:
     HealthAnswer:

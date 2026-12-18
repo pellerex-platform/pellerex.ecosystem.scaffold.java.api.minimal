@@ -3,6 +3,7 @@
     "name": "RepoUniqueNormalisedIdentifier"
   },
   "sampling": {
+    "percentage": 100,
     "overrides": [
       {
         "telemetryType": "request",

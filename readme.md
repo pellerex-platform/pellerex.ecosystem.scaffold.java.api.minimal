@@ -13,10 +13,10 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 | Health | Plain `@RestController` at `/health/{startup,live,ready}` (root, no `/api`, not Actuator), answering `Healthy` (200) or `Unhealthy` (503) from the health test `HealthTester` runs once a minute; one log line per test. A new app has nothing to test: add a `HealthCheck` bean for what it cannot work without. The chart's Kubernetes checks take a pod out of traffic after two failed checks and restart it after five |
 | Config | `application-{profile}.yml` + `@Validated @ConfigurationProperties` → **fail-fast at boot** |
 | Secrets | CSI tmpfs **file mount** read via `spring.config.import=configtree:/mnt/secrets-store/` — no `secretObjects`, no env-var secrets |
-| Telemetry | **Codeless** App Insights Java agent (`-javaagent`), `APPLICATIONINSIGHTS_CONNECTION_STRING` from the tokenised env. Calls to the three health addresses are not recorded as requests (sampling overrides in `applicationinsights.json`). No request record and no outgoing call record keeps the part of the address after the question mark (an attribute processor in the same file deletes `url.query` and cuts `url.full` at the `?`) |
+| Telemetry | **Codeless** App Insights Java agent (`-javaagent`), `APPLICATIONINSIGHTS_CONNECTION_STRING` from the tokenised env. Every request is recorded, however busy the app is (`sampling.percentage` 100 in `applicationinsights.json`, in place of the agent's default of about 5 a second), except calls to the three health addresses (sampling overrides in the same file). No request record and no outgoing call record keeps the part of the address after the question mark (an attribute processor in the same file deletes `url.query` and cuts `url.full` at the `?`) |
 | Logging | Spring Boot **structured logging** (ECS JSON) fan-out: console + daily-rolling `log-<date>.log`/`.json` files + App Insights (agent ships Logback records); config-driven level; `X-Correlation-Id` on every record |
 | Image | Multi-stage Temurin 21 JDK build → `eclipse-temurin:21-jre`, layered jar, non-root |
-| Hardening | Read-only root FS + writable `/tmp` emptyDir, drop ALL caps, no-priv-esc, runAsNonRoot, seccomp `RuntimeDefault` |
+| Hardening | Read-only root FS + writable `/tmp` emptyDir, drop ALL caps, no-priv-esc, runAsNonRoot, seccomp `RuntimeDefault`, no service account token in the pod (`automountServiceAccountToken: false`) |
 | Browser websites (CORS) | `app.allowed-origins` is empty in every environment, so no reply carries an origin header. To let a browser call the app, list the websites (comma-separated) in that environment's `application-{profile}.yml`, or set `APP_ALLOWED_ORIGINS` in the `env` list of that environment's chart values file, which wins over the file. Only the listed websites are allowed, with any method and any header and never credentials; a browser call from any other website is refused (403) |
 | Caching | Every reply says `Cache-Control: no-store` (`NoStoreFilter`), health and error replies included |
 | Supply chain | Pinned deps; Pellerex's dependency vulnerability scan checks the libraries for known security holes |
@@ -27,10 +27,10 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 ```
 pom.xml                       # Spring Boot 4.2, pinned deps
 Dockerfile                    # multi-stage, layered jar, App Insights agent, non-root, unit-tests stage
-applicationinsights.json      # agent self-diagnostics -> console (read-only FS friendly), health calls not recorded, no query text in records
+applicationinsights.json      # agent self-diagnostics -> console (read-only FS friendly), every request recorded but the health calls, no query text in records
 src/main/java/com/pellerex/api # Application, controllers, config, web advice, model
 src/main/resources             # application.yml + application-{staging,production,qualityassurance}.yml
-src/test/java/com/pellerex/api # health, sample+validation, configtree secret, website list, no-store tests
+src/test/java/com/pellerex/api # health, sample+validation, error answers, configtree secret, website list, no-store tests
 infrastructure/
   Helm/                        # Deployment+Service(ClusterIP 80-><port-number>)+ServiceAccount, health probes; reached only through the Pellerex gateway inside the cluster, no public address
   secret-provider-class-*.yaml # CSI SecretProviderClass per env (file mount only)
