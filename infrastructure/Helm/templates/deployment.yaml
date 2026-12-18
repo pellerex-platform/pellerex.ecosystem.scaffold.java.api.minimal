@@ -48,16 +48,26 @@ spec:
       # read with the node's own identity (useVMManagedIdentity in the secret provider class files),
       # not with this key. An app that comes to need the cluster's API sets this to true.
       automountServiceAccountToken: false
-      # Allow Tomcat to drain in-flight requests on SIGTERM (JV-D13 / J10).
-      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # The most a pod may take to leave, all in: the 15 second wait (preStop below), then the
+      # time the app takes to finish the calls it holds, and spare. When the time is up,
+      # Kubernetes stops the pod outright. The same as the platform charts (plan step 1274), for
+      # every app made from a template (the owner's A of 19 Dec 2026).
+      terminationGracePeriodSeconds: 120
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # A 15 second wait before the app is told to stop, so the front door stops sending to
+          # the pod first and the calls it holds finish, their records with them, before the app
+          # stops. Kubernetes runs the wait itself, so the image needs nothing for it.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 15
           volumeMounts:
             # Writable temp dir — mandatory under a read-only root filesystem for the JVM
             # (JIT, PID file, temp files) and the App Insights agent (JV-D20 / J14).
