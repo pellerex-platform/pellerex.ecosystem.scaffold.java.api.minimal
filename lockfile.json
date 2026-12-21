@@ -5,6 +5,19 @@
   "lockFileVersion": 1,
   "dependencies": [
     {
+      "groupId": "com.microsoft.sqlserver",
+      "artifactId": "mssql-jdbc",
+      "version": "13.6.2.jre11",
+      "checksumAlgorithm": "SHA-256",
+      "checksum": "5fbc0a70fe4d1d563d431a41b23f493d68807571f0bb49db0bb1737e83e9161f",
+      "scope": "compile",
+      "resolved": "https://repo.maven.apache.org/maven2/com/microsoft/sqlserver/mssql-jdbc/13.6.2.jre11/mssql-jdbc-13.6.2.jre11.jar",
+      "selectedVersion": "13.6.2.jre11",
+      "included": true,
+      "id": "com.microsoft.sqlserver:mssql-jdbc:13.6.2.jre11",
+      "children": []
+    },
+    {
       "groupId": "org.springframework.boot",
       "artifactId": "spring-boot-starter-validation",
       "version": "4.2.0",

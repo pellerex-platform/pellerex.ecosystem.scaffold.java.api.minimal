@@ -41,6 +41,13 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
+        <!-- Microsoft's SQL Server driver, for the database check at /health/database
+             (DatabaseReachTester, plan step 1420). The version is the one Spring Boot manages. -->
+        <dependency>
+            <groupId>com.microsoft.sqlserver</groupId>
+            <artifactId>mssql-jdbc</artifactId>
+        </dependency>
+
         <!-- Test (JUnit, MockMvc, RestTestClient, ApplicationContextRunner). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -140,6 +140,19 @@ class CorrelationIdFilterTest {
         assertThat(requestLines.list.get(0).getMDCPropertyMap()).containsEntry("RequestPath", "/health/readyz");
     }
 
+    /** Only Pellerex's move job asks the database check, now and then, and the check writes no line
+     *  when the database is reached, so its call keeps the request line that shows what it answered. */
+    @Test
+    void aCallToTheDatabaseCheckKeepsItsRequestLine() throws Exception {
+        filter.doFilter(
+                new MockHttpServletRequest("GET", "/health/database"),
+                new MockHttpServletResponse(),
+                (servedRequest, servedResponse) -> {});
+
+        assertThat(requestLines.list).hasSize(1);
+        assertThat(requestLines.list.get(0).getMDCPropertyMap()).containsEntry("RequestPath", "/health/database");
+    }
+
     private Served serve(String sent) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/v1/hello");
         if (sent != null) {
