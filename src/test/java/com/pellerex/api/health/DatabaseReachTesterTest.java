@@ -111,7 +111,7 @@ class DatabaseReachTesterTest {
     }
 
     @Test
-    void aServerThatRefusesTheConnectionIsNotReachedAndTheLineSaysWhy() {
+    void aServerThatRefusesTheConnectionIsNotReachedAndTheLineGivesTheDriversState() {
         // Nothing listens on port 1 of this machine, so the driver's connection is refused at once
         String connectionString = pellerexForm("127.0.0.1,1");
 
@@ -119,9 +119,9 @@ class DatabaseReachTesterTest {
 
         assertThat(reach).isEqualTo(DatabaseReach.NOT_REACHED);
         assertThat(onlyLine().getLevel()).isEqualTo(Level.WARN);
+        // The driver failed by itself, with no number from SQL Server: 08S01 is its state for no connection
         assertThat(onlyLine().getFormattedMessage())
-                .startsWith("Database check: the database was not reached (SQLServerException: "
-                        + "The TCP/IP connection to the host 127.0.0.1, port 1 has failed.");
+                .isEqualTo("Database check: the database was not reached (SQL state 08S01)");
         expectNoSecretIn(onlyLine(), connectionString);
     }
 
@@ -186,28 +186,41 @@ class DatabaseReachTesterTest {
                         + " (the question was stopped as the app shut down)");
     }
 
+    /** SQL Server's text for a refused sign-in names the user, so the line gives only its number. */
     @Test
-    void aFailureTheDriverDescribesGoesInTheLineAsTheDriverSaysIt() throws SQLException {
+    void aRefusedSignInIsWrittenByItsSqlErrorNumberWithoutTheUser() throws SQLException {
         DataSource refusing = mock(DataSource.class);
-        when(refusing.getConnection()).thenThrow(new SQLException("Login failed for user 'orders-user'."));
+        when(refusing.getConnection())
+                .thenThrow(new SQLException("Login failed for user 'orders-user'.", "S0001", 18456));
 
         DatabaseReach reach = standIn(refusing).test();
 
         assertThat(reach).isEqualTo(DatabaseReach.NOT_REACHED);
         assertThat(onlyLine().getFormattedMessage())
-                .isEqualTo("Database check: the database was not reached"
-                        + " (SQLException: Login failed for user 'orders-user'.)");
+                .isEqualTo("Database check: the database was not reached (SQL error 18456)");
     }
 
     @Test
-    void aFailureWithNoMessageIsNamedByItsKind() throws SQLException {
+    void aSqlFailureWithNoNumberAndNoStateIsNamedByItsKind() throws SQLException {
         DataSource refusing = mock(DataSource.class);
-        when(refusing.getConnection()).thenThrow(new SQLException());
+        when(refusing.getConnection()).thenThrow(new SQLException("Login failed for user 'orders-user'."));
 
         standIn(refusing).test();
 
         assertThat(onlyLine().getFormattedMessage())
                 .isEqualTo("Database check: the database was not reached (SQLException)");
+    }
+
+    /** A failure that is not SQL's is named by its kind too, and its text is left out. */
+    @Test
+    void anyOtherFailureIsNamedByItsKindWithoutItsText() throws SQLException {
+        DataSource failing = mock(DataSource.class);
+        when(failing.getConnection()).thenThrow(new IllegalStateException("password " + PASSWORD + " refused"));
+
+        standIn(failing).test();
+
+        assertThat(onlyLine().getFormattedMessage())
+                .isEqualTo("Database check: the database was not reached (IllegalStateException)");
     }
 
     /** A string the check cannot read is not reached, and its line quotes no part of the string:

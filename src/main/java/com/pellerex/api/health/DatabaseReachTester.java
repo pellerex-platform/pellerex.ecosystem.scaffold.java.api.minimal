@@ -30,9 +30,11 @@ import org.springframework.stereotype.Component;
  * <p>Each question opens a new connection to the database the app's connection string names, runs
  * one read-only query, {@code SELECT 1}, and closes the connection, all within 5 seconds. A
  * question that does not reach the database writes one warning line saying why, in the words every
- * API template writes; why is in that line only, never in the answer, and the line never holds the
- * connection string or its password. One that reaches it, or finds no connection string, writes
- * none: the call's request line shows it ({@code CorrelationIdFilter}).
+ * API template writes; why is in that line only, never in the answer. The line never holds the
+ * connection string, the user or the password: it gives SQL Server's error number, or the driver's
+ * SQL state, never their text, since SQL Server's texts name the user and some the caller's
+ * address. One that reaches it, or finds no connection string, writes none: the call's request
+ * line shows it ({@code CorrelationIdFilter}).
  *
  * <p>It is not a {@link HealthCheck}, so the health test never runs it: a database that is down
  * never restarts the app's copies or takes them out of service. Only Pellerex's move job is meant
@@ -100,9 +102,7 @@ public class DatabaseReachTester {
             return DatabaseReach.NOT_REACHED;
         } catch (ExecutionException failed) {
             // The database is outside the app, so what the driver throws is the answer, not an error of the app
-            Throwable why = failed.getCause();
-            String kind = why.getClass().getSimpleName();
-            return answerNotReached(why.getMessage() == null ? kind : kind + ": " + why.getMessage());
+            return answerNotReached(describeFailure(failed.getCause()));
         } catch (InterruptedException stopped) {
             // The app is shutting down while the question runs
             answer.cancel(true);
@@ -176,6 +176,24 @@ public class DatabaseReachTester {
             statement.setQueryTimeout(DRIVER_TIME_LIMIT_SECONDS);
             statement.executeQuery(QUERY);
         }
+    }
+
+    /**
+     * Why a question failed, with no text of the failure: SQL Server's error number when the server
+     * answered with one ({@code SQL error 18456}, a refused sign-in), else the driver's SQL state
+     * when the driver failed by itself ({@code SQL state 08S01}, no connection), else the kind of
+     * failure.
+     */
+    private static String describeFailure(Throwable failure) {
+        if (failure instanceof SQLException sqlFailure && sqlFailure.getErrorCode() > 0) {
+            return "SQL error " + sqlFailure.getErrorCode();
+        }
+
+        if (failure instanceof SQLException sqlFailure && sqlFailure.getSQLState() != null) {
+            return "SQL state " + sqlFailure.getSQLState();
+        }
+
+        return failure.getClass().getSimpleName();
     }
 
     /** Writes the line of a question that did not reach the database, and says so. */
