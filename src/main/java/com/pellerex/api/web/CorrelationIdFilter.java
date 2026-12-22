@@ -1,5 +1,6 @@
 package com.pellerex.api.web;
 
+import com.pellerex.api.health.HealthAddresses;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,7 +9,6 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -52,15 +52,6 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     private static final Pattern ACCEPTABLE_CORRELATION_ID =
             Pattern.compile("[A-Za-z0-9._-]{1,128}");
 
-    /**
-     * The three health addresses Kubernetes calls ({@code HealthController}). It calls them once a
-     * minute and the health test writes its own line, so a request line for them would only repeat
-     * it. The database check's address is not one of them: only Pellerex's move job calls it, now
-     * and then, and its request line is what shows the answer.
-     */
-    private static final Set<String> HEALTH_PATHS =
-            Set.of("/health/startup", "/health/live", "/health/ready");
-
     private static final Logger log = LoggerFactory.getLogger(CorrelationIdFilter.class);
 
     private final String environment;
@@ -90,7 +81,8 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         try {
             filterChain.doFilter(request, response);
         } finally {
-            if (!HEALTH_PATHS.contains(request.getRequestURI())) {
+            // Kubernetes calls the health addresses once a minute and the health test writes its own line
+            if (!HealthAddresses.CALLED_BY_KUBERNETES.contains(request.getRequestURI())) {
                 logRequestLine(request, response, start);
             }
             MDC.clear();

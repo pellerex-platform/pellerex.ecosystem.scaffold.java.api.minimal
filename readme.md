@@ -14,6 +14,7 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 | Config | `application-{profile}.yml` + `@Validated @ConfigurationProperties` → **fail-fast at boot** |
 | Secrets | CSI tmpfs **file mount** read via `spring.config.import=configtree:/mnt/secrets-store/` — no `secretObjects`, no env-var secrets |
 | Telemetry | **Codeless** App Insights Java agent (`-javaagent`), `APPLICATIONINSIGHTS_CONNECTION_STRING` from the tokenised env. Every request is recorded, however busy the app is (`sampling.percentage` 100 in `applicationinsights.json`, in place of the agent's default of about 5 a second), except calls to the three health addresses (sampling overrides in the same file). No request record and no outgoing call record keeps the part of the address after the question mark (an attribute processor in the same file deletes `url.query` and cuts `url.full` at the `?`) |
+| Traces to a node collector | On a shard whose values name a node collector (`nodeCollectorEndpoint` in the chart, which becomes `OTEL_EXPORTER_OTLP_ENDPOINT`; on AWS `http://otel-collector.monitoring:4317`), `start-app.sh` starts the app with the **OpenTelemetry Java agent** in place of the App Insights one, and the app sends its traces there over OTLP gRPC: the span of every call it serves and of every call it makes (HTTP and the database), under the app's name (`opentelemetry.properties`) and its environment (`deployment.environment`, the Spring profile). Traces only: no log lines and no figures. The app's extension to the agent (`com.pellerex.api.telemetry`, its own jar) keeps the App Insights rules: every call kept but the three health addresses, and no query text. Every values file leaves the address empty, so the app runs with the App Insights agent exactly as before; a collector that does not answer never slows the app's answers |
 | Logging | Spring Boot **structured logging** (ECS JSON) fan-out: console + daily-rolling `log-<date>.log`/`.json` files + App Insights (agent ships Logback records); config-driven level; `X-Correlation-Id` on every record |
 | Image | Multi-stage Temurin 21 JDK build → `eclipse-temurin:21-jre`, layered jar, non-root |
 | Hardening | Read-only root FS + writable `/tmp` emptyDir, drop ALL caps, no-priv-esc, runAsNonRoot, seccomp `RuntimeDefault`, no service account token in the pod (`automountServiceAccountToken: false`) |
@@ -26,11 +27,13 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 
 ```
 pom.xml                       # Spring Boot 4.2, pinned deps
-Dockerfile                    # multi-stage, layered jar, App Insights agent, non-root, unit-tests stage
+Dockerfile                    # multi-stage, layered jar, App Insights and OpenTelemetry agents, non-root, unit-tests stage
 applicationinsights.json      # agent self-diagnostics -> console (read-only FS friendly), every request recorded but the health calls, no query text in records
-src/main/java/com/pellerex/api # Application, controllers, config, web advice, model
+start-app.sh                  # the image's entrypoint: starts Java with the App Insights agent, or the OpenTelemetry agent when a node collector is named
+opentelemetry.properties      # the OpenTelemetry agent's settings: the app's name, OTLP over gRPC, traces only
+src/main/java/com/pellerex/api # Application, controllers, config, web advice, model, telemetry (the OpenTelemetry agent extension)
 src/main/resources             # application.yml + application-{staging,production,qualityassurance}.yml
-src/test/java/com/pellerex/api # health, sample+validation, error answers, configtree secret, website list, no-store tests
+src/test/java/com/pellerex/api # health, sample+validation, error answers, configtree secret, website list, no-store, node collector traces tests
 infrastructure/
   Helm/                        # Deployment+Service(ClusterIP 80-><port-number>)+ServiceAccount, health probes; reached only through the Pellerex gateway inside the cluster, no public address
   secret-provider-class-*.yaml # CSI SecretProviderClass per env (file mount only)

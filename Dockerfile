@@ -2,7 +2,9 @@
 
 # ---------------------------------------------------------------------------
 # Build stage: Temurin 21 JDK + Maven (JV-D15). Builds, extracts the
-# layered jar, and fetches the pinned App Insights agent. It runs on the
+# layered jar, and fetches the pinned App Insights agent. The Maven build
+# also copies the pinned OpenTelemetry agent and builds the app's extension
+# to it (pom.xml), for a shard that names a node collector. It runs on the
 # build machine's own chip ($BUILDPLATFORM), never under emulation: the jar
 # and the agent are the same on either chip, and only the runtime stage is
 # built once for each chip type the image carries.
@@ -38,10 +40,12 @@ RUN mvn -B dependency:copy \
 # ---------------------------------------------------------------------------
 FROM build AS unit-tests
 
-# What two tests read besides the code: the agent's settings (ApplicationInsightsSettingsTest)
-# and the Helm chart (HealthChartTest).
+# What the tests read besides the code: the App Insights agent's settings (ApplicationInsightsSettingsTest),
+# the Helm chart (HealthChartTest and the other chart tests), and the start script and the OpenTelemetry
+# agent's settings, which StartAppScriptTest and NodeCollectorTracesTest start the app with.
 COPY applicationinsights.json ./
 COPY infrastructure/Helm ./infrastructure/Helm
+COPY start-app.sh opentelemetry.properties ./
 
 RUN mkdir -p /unit-test-results/test-coverage/unit-tests /unit-test-results/test-coverage/coverage; \
     mvn -B jacoco:prepare-agent test; \
@@ -70,9 +74,17 @@ WORKDIR /app
 RUN groupadd --gid 10001 spring \
  && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin spring
 
-# App Insights agent + its config. The COPY target filename matches the -javaagent: path exactly.
+# App Insights agent + its config. The COPY target filename matches the -javaagent: path in start-app.sh exactly.
 COPY --from=build /agent/applicationinsights-agent-3.7.9.jar /app/applicationinsights-agent-3.7.9.jar
 COPY applicationinsights.json /app/applicationinsights.json
+
+# The OpenTelemetry agent, its settings and the app's extension to it, which start-app.sh starts the
+# app with in place of the App Insights agent when the shard names a node collector. The COPY target
+# filenames match the paths in start-app.sh exactly.
+COPY --from=build /build/target/opentelemetry/opentelemetry-javaagent.jar /app/opentelemetry-javaagent.jar
+COPY --from=build /build/target/application-opentelemetry-agent-extension.jar /app/opentelemetry-agent-extension.jar
+COPY opentelemetry.properties /app/opentelemetry.properties
+COPY --chmod=755 start-app.sh /app/start-app.sh
 
 # Layered jar copied least- to most-frequently-changed for optimal Docker caching.
 COPY --from=build /build/target/extracted/dependencies/ ./
@@ -83,9 +95,7 @@ COPY --from=build /build/target/extracted/application/ ./
 USER spring
 EXPOSE <port-number>
 
-# -javaagent attaches App Insights codelessly (APPLICATIONINSIGHTS_CONNECTION_STRING is supplied by
-# the tokenised Helm env). -XX:MaxRAMPercentage sizes the heap to the container memory limit (J13).
-ENTRYPOINT ["java", \
-  "-javaagent:/app/applicationinsights-agent-3.7.9.jar", \
-  "-XX:MaxRAMPercentage=75.0", \
-  "-jar", "application.jar"]
+# start-app.sh starts Java with one agent: App Insights codelessly (APPLICATIONINSIGHTS_CONNECTION_STRING
+# is supplied by the tokenised Helm env), or the OpenTelemetry agent when the chart sets
+# OTEL_EXPORTER_OTLP_ENDPOINT. -XX:MaxRAMPercentage sizes the heap to the container memory limit (J13).
+ENTRYPOINT ["/app/start-app.sh"]

@@ -16,6 +16,12 @@ env:
   - name: "LOG_FILE_DIRECTORY"
     value: "/var/log/app"
 
+# The address of the shard's node collector, where the app sends its traces over OTLP gRPC (on
+# AWS, http://otel-collector.monitoring:4317). Empty: the chart leaves OTEL_EXPORTER_OTLP_ENDPOINT
+# out of the pod, so the app runs with the Application Insights agent exactly as before; set, the
+# app runs with the OpenTelemetry agent instead (start-app.sh). An AWS shard's values set it.
+nodeCollectorEndpoint: ""
+
 global:
   envValuesFrom: {}
 
