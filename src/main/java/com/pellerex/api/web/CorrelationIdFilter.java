@@ -26,7 +26,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * UUID), echoes it on the response, and puts it in the MDC so EVERY record of the request carries
  * {@code CorrelationId} — in the ECS JSON console/file sinks, the text file pattern, and the
  * records the App Insights agent ships. Also emits one structured line per request completion,
- * except for the health addresses.
+ * except for the three health addresses Kubernetes calls.
  *
  * <p>The MDC key names on the completion line are a CONTRACT with the Pellerex portal's Logs tab:
  * its KQL reads customDimensions.RequestMethod / RequestPath / StatusCode / Elapsed /
@@ -53,8 +53,10 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
             Pattern.compile("[A-Za-z0-9._-]{1,128}");
 
     /**
-     * The health addresses ({@code HealthController}). Kubernetes calls them once a minute and the
-     * health test writes its own line, so a request line for them would only repeat it.
+     * The three health addresses Kubernetes calls ({@code HealthController}). It calls them once a
+     * minute and the health test writes its own line, so a request line for them would only repeat
+     * it. The database check's address is not one of them: only Pellerex's move job calls it, now
+     * and then, and its request line is what shows the answer.
      */
     private static final Set<String> HEALTH_PATHS =
             Set.of("/health/startup", "/health/live", "/health/ready");

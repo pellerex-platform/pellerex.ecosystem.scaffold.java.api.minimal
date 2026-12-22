@@ -4,7 +4,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.pellerex.api.config.AppSecrets;
 import com.pellerex.api.controller.HealthController;
+import com.pellerex.api.health.DatabaseReachTester;
 import com.pellerex.api.health.HealthCheck;
 import com.pellerex.api.health.HealthTester;
 import java.util.List;
@@ -17,7 +19,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class HealthControllerTest {
 
     private static MockMvc serve(HealthTester tester) {
-        return MockMvcBuilders.standaloneSetup(new HealthController(tester)).build();
+        // The database check has its own tests (DatabaseAddressTest); here the app has no database
+        DatabaseReachTester noDatabase = new DatabaseReachTester(new AppSecrets(""));
+        return MockMvcBuilders.standaloneSetup(new HealthController(tester, noDatabase)).build();
     }
 
     private static void expect(MockMvc mockMvc, String path, int status, String word) throws Exception {

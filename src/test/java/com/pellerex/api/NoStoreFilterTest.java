@@ -43,7 +43,7 @@ class NoStoreFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/health/startup", "/health/live", "/health/ready"})
+    @ValueSource(strings = {"/health/startup", "/health/live", "/health/ready", "/health/database"})
     void reply_CarriesNoStore_WhenAHealthAddressAnswers(String path) {
         expectNoStore(http.get().uri(path).exchange().returnResult(String.class));
     }
