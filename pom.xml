@@ -26,6 +26,12 @@
         <maven-lockfile.version>5.5.2</maven-lockfile.version>
         <!-- JaCoCo coverage plugin, run by the Dockerfile's unit-tests stage (see the build section). -->
         <jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
+        <!-- The OpenTelemetry Java agent the image starts the app with when its shard names a node
+             collector (start-app.sh). The OpenTelemetry SDK inside this release, 1.68.0, is the one
+             Spring Boot manages, which the app's extension to the agent is built against. -->
+        <opentelemetry-javaagent.version>2.34.0</opentelemetry-javaagent.version>
+        <!-- The OTLP messages and gRPC service the tests' stand-in node collector answers with. -->
+        <opentelemetry-proto.version>1.12.0-alpha</opentelemetry-proto.version>
     </properties>
 
     <dependencies>
@@ -48,10 +54,50 @@
             <artifactId>mssql-jdbc</artifactId>
         </dependency>
 
+        <!-- The OpenTelemetry SDK's extension points, which the app's extension to the OpenTelemetry
+             agent implements (com.pellerex.api.telemetry). Provided: the agent brings the SDK when it
+             loads the extension, so the app's own jar carries none of it. -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-sdk-extension-autoconfigure-spi</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
         <!-- Test (JUnit, MockMvc, RestTestClient, ApplicationContextRunner). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Test: the OpenTelemetry SDK's in-memory exporter, for the agent extension's own tests. -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-sdk-testing</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Test: the stand-in node collector, an OTLP receiver over gRPC (StandInNodeCollector). The
+             gRPC versions are the ones Spring Boot manages. -->
+        <dependency>
+            <groupId>io.opentelemetry.proto</groupId>
+            <artifactId>opentelemetry-proto</artifactId>
+            <version>${opentelemetry-proto.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-netty-shaded</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-protobuf</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.grpc</groupId>
+            <artifactId>grpc-stub</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -77,6 +123,61 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+
+            <!-- The app's extension to the OpenTelemetry agent, its own small jar beside the app's:
+                 target/application-opentelemetry-agent-extension.jar, which the image starts the
+                 agent with (start-app.sh). It holds the extension's classes, the health addresses
+                 they read and the file that names the extension to the agent. Built as soon as the
+                 classes are compiled, so the tests find it too. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>opentelemetry-agent-extension</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
+                        <configuration>
+                            <classifier>opentelemetry-agent-extension</classifier>
+                            <includes>
+                                <include>com/pellerex/api/telemetry/**</include>
+                                <include>com/pellerex/api/health/HealthAddresses.class</include>
+                                <include>META-INF/services/io.opentelemetry.sdk.autoconfigure.spi.AutoConfigurationCustomizerProvider</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- The OpenTelemetry agent itself, copied to target/opentelemetry/opentelemetry-javaagent.jar
+                 for the image (Dockerfile) and for the tests that start the app with it. Copied as soon
+                 as the classes are compiled, so the tests find it too. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>opentelemetry-javaagent</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>io.opentelemetry.javaagent</groupId>
+                                    <artifactId>opentelemetry-javaagent</artifactId>
+                                    <version>${opentelemetry-javaagent.version}</version>
+                                    <destFileName>opentelemetry-javaagent.jar</destFileName>
+                                </artifactItem>
+                            </artifactItems>
+                            <outputDirectory>${project.build.directory}/opentelemetry</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
 
             <!-- Resolved-dependency lockfile — the Java equivalent of package-lock.json /
