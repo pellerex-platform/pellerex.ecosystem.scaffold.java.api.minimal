@@ -3,6 +3,7 @@ package com.pellerex.api;
 import io.grpc.Grpc;
 import io.grpc.InsecureServerCredentials;
 import io.grpc.Server;
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest;
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceResponse;
@@ -15,6 +16,7 @@ import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceResponse;
 import io.opentelemetry.proto.collector.trace.v1.TraceServiceGrpc;
 import io.opentelemetry.proto.common.v1.AnyValue;
 import io.opentelemetry.proto.common.v1.KeyValue;
+import io.opentelemetry.proto.logs.v1.LogRecord;
 import io.opentelemetry.proto.trace.v1.Span;
 import java.io.IOException;
 import java.time.Duration;
@@ -31,16 +33,28 @@ import java.util.stream.Collectors;
 /**
  * A stand-in for the shard's node collector, for the tests that start the app with the OpenTelemetry
  * agent: an OTLP receiver over gRPC alone, as the AWS node collector is (it has no HTTP receiver).
- * It keeps every span it is sent, and counts the log lines and figures it is sent, which the real one
- * refuses or does not take.
+ * It keeps every span and every log line it is sent, counts the figures, which the real one does not
+ * take, and refuses a call larger than 4 MB whole, as the real one does, and one with a text that is
+ * not valid UTF-8, which the generated OTLP messages check as they are read.
  */
 final class StandInNodeCollector implements AutoCloseable {
+
+    /** The largest call the real node collector takes (measured on 25 Dec 2026, plan step 1534). */
+    private static final int LARGEST_CALL_BYTES = 4 * 1024 * 1024;
+
+    /** What it answers when told to refuse lines. */
+    static final String REASON_FOR_REFUSING = "the stand-in collector refuses these lines";
 
     /** One span as the collector got it, with the attributes of the resource (the app) that sent it. */
     record ReceivedSpan(Map<String, String> resource, Span span) {
 
         String attribute(String key) {
             return textOf(span.getAttributesList()).get(key);
+        }
+
+        /** An attribute of the exception the call ended in, which is an event of the span, or null when it ended in none. */
+        String attributeOfItsException(String key) {
+            return span.getEventsCount() == 0 ? null : textOf(span.getEvents(0).getAttributesList()).get(key);
         }
 
         String traceId() {
@@ -56,13 +70,41 @@ final class StandInNodeCollector implements AutoCloseable {
         }
     }
 
+    /** One log line as the collector got it: which call brought it, and the attributes of the resource (the app) that sent it. */
+    record ReceivedLine(int call, Map<String, String> resource, LogRecord line) {
+
+        String text() {
+            return line.getBody().getStringValue();
+        }
+
+        Map<String, String> attributes() {
+            return textOf(line.getAttributesList());
+        }
+
+        String attribute(String key) {
+            return attributes().get(key);
+        }
+
+        String traceId() {
+            return HexFormat.of().formatHex(line.getTraceId().toByteArray());
+        }
+
+        String spanId() {
+            return HexFormat.of().formatHex(line.getSpanId().toByteArray());
+        }
+    }
+
     private final List<ReceivedSpan> spans = new CopyOnWriteArrayList<>();
-    private final AtomicInteger logBatches = new AtomicInteger();
+    private final List<ReceivedLine> lines = new CopyOnWriteArrayList<>();
+    private final AtomicInteger callsWithLines = new AtomicInteger();
+    private final AtomicInteger mostRecordsInOneCall = new AtomicInteger();
     private final AtomicInteger figureBatches = new AtomicInteger();
+    private volatile boolean refusingLines;
     private final Server server;
 
     private StandInNodeCollector() throws IOException {
         this.server = Grpc.newServerBuilderForPort(0, InsecureServerCredentials.create())
+                .maxInboundMessageSize(LARGEST_CALL_BYTES)
                 .addService(new TraceServiceGrpc.TraceServiceImplBase() {
                     @Override
                     public void export(ExportTraceServiceRequest request, StreamObserver<ExportTraceServiceResponse> reply) {
@@ -74,7 +116,11 @@ final class StandInNodeCollector implements AutoCloseable {
                 .addService(new LogsServiceGrpc.LogsServiceImplBase() {
                     @Override
                     public void export(ExportLogsServiceRequest request, StreamObserver<ExportLogsServiceResponse> reply) {
-                        logBatches.incrementAndGet();
+                        if (refusingLines) {
+                            reply.onError(Status.INVALID_ARGUMENT.withDescription(REASON_FOR_REFUSING).asRuntimeException());
+                            return;
+                        }
+                        keep(request);
                         reply.onNext(ExportLogsServiceResponse.getDefaultInstance());
                         reply.onCompleted();
                     }
@@ -104,8 +150,18 @@ final class StandInNodeCollector implements AutoCloseable {
         return List.copyOf(spans);
     }
 
-    int logBatchesReceived() {
-        return logBatches.get();
+    List<ReceivedLine> linesReceived() {
+        return List.copyOf(lines);
+    }
+
+    /** The most spans or lines any one call brought. */
+    int mostRecordsInOneCall() {
+        return mostRecordsInOneCall.get();
+    }
+
+    /** Has every call with log lines refused, as the real one refuses an app it does not know, until told otherwise. */
+    void refuseLines(boolean refuse) {
+        refusingLines = refuse;
     }
 
     int figureBatchesReceived() {
@@ -114,15 +170,29 @@ final class StandInNodeCollector implements AutoCloseable {
 
     /** The first span received that matches, waiting for it up to the given time. */
     Optional<ReceivedSpan> awaitSpan(Predicate<ReceivedSpan> wanted, Duration timeLimit) throws InterruptedException {
+        return awaitMatches(spans, wanted, 1, timeLimit).stream().findFirst();
+    }
+
+    /** The spans received that match, once there are as many as wanted or the given time is up. */
+    List<ReceivedSpan> awaitSpans(Predicate<ReceivedSpan> wanted, int howMany, Duration timeLimit) throws InterruptedException {
+        return awaitMatches(spans, wanted, howMany, timeLimit);
+    }
+
+    /** The lines received that match, once there are as many as wanted or the given time is up. */
+    List<ReceivedLine> awaitLines(Predicate<ReceivedLine> wanted, int howMany, Duration timeLimit) throws InterruptedException {
+        return awaitMatches(lines, wanted, howMany, timeLimit);
+    }
+
+    private static <T> List<T> awaitMatches(List<T> received, Predicate<T> wanted, int howMany, Duration timeLimit)
+            throws InterruptedException {
         long deadline = System.nanoTime() + timeLimit.toNanos();
-        do {
-            Optional<ReceivedSpan> found = spans.stream().filter(wanted).findFirst();
-            if (found.isPresent()) {
+        while (true) {
+            List<T> found = received.stream().filter(wanted).toList();
+            if (found.size() >= howMany || System.nanoTime() >= deadline) {
                 return found;
             }
             Thread.sleep(100);
-        } while (System.nanoTime() < deadline);
-        return Optional.empty();
+        }
     }
 
     @Override
@@ -136,6 +206,27 @@ final class StandInNodeCollector implements AutoCloseable {
             resourceSpans.getScopeSpansList().forEach(scopeSpans ->
                     scopeSpans.getSpansList().forEach(span -> spans.add(new ReceivedSpan(resource, span))));
         });
+        countRecords(request.getResourceSpansList().stream()
+                .flatMap(resourceSpans -> resourceSpans.getScopeSpansList().stream())
+                .mapToInt(scopeSpans -> scopeSpans.getSpansCount())
+                .sum());
+    }
+
+    private void keep(ExportLogsServiceRequest request) {
+        int call = callsWithLines.incrementAndGet();
+        request.getResourceLogsList().forEach(resourceLogs -> {
+            Map<String, String> resource = textOf(resourceLogs.getResource().getAttributesList());
+            resourceLogs.getScopeLogsList().forEach(scopeLogs ->
+                    scopeLogs.getLogRecordsList().forEach(line -> lines.add(new ReceivedLine(call, resource, line))));
+        });
+        countRecords(request.getResourceLogsList().stream()
+                .flatMap(resourceLogs -> resourceLogs.getScopeLogsList().stream())
+                .mapToInt(scopeLogs -> scopeLogs.getLogRecordsCount())
+                .sum());
+    }
+
+    private void countRecords(int recordsInThisCall) {
+        mostRecordsInOneCall.accumulateAndGet(recordsInThisCall, Math::max);
     }
 
     /** Each attribute's value as text, whatever its kind. */

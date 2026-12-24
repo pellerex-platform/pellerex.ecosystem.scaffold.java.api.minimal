@@ -14,7 +14,7 @@ clones this repo, tokenises it, builds the image, and deploys it with Helm — e
 | Config | `application-{profile}.yml` + `@Validated @ConfigurationProperties` → **fail-fast at boot** |
 | Secrets | CSI tmpfs **file mount** read via `spring.config.import=configtree:/mnt/secrets-store/` — no `secretObjects`, no env-var secrets |
 | Telemetry | **Codeless** App Insights Java agent (`-javaagent`), `APPLICATIONINSIGHTS_CONNECTION_STRING` from the tokenised env. Every request is recorded, however busy the app is (`sampling.percentage` 100 in `applicationinsights.json`, in place of the agent's default of about 5 a second), except calls to the three health addresses (sampling overrides in the same file). No request record and no outgoing call record keeps the part of the address after the question mark (an attribute processor in the same file deletes `url.query` and cuts `url.full` at the `?`) |
-| Traces to a node collector | On a shard whose values name a node collector (`nodeCollectorEndpoint` in the chart, which becomes `OTEL_EXPORTER_OTLP_ENDPOINT`; on AWS `http://otel-collector.monitoring:4317`), `start-app.sh` starts the app with the **OpenTelemetry Java agent** in place of the App Insights one, and the app sends its traces there over OTLP gRPC: the span of every call it serves and of every call it makes (HTTP and the database), under the app's name (`opentelemetry.properties`) and its environment (`deployment.environment`, the Spring profile). Traces only: no log lines and no figures. The app's extension to the agent (`com.pellerex.api.telemetry`, its own jar) keeps the App Insights rules: every call kept but the three health addresses, and no query text. Every values file leaves the address empty, so the app runs with the App Insights agent exactly as before; a collector that does not answer never slows the app's answers |
+| Traces and log lines to a node collector | On a shard whose values name a node collector (`nodeCollectorEndpoint` in the chart, which becomes `OTEL_EXPORTER_OTLP_ENDPOINT`; on AWS `http://customer-apps-collector.monitoring:4317`, the collector for customers' apps), `start-app.sh` starts the app with the **OpenTelemetry Java agent** in place of the App Insights one, and the app sends its traces and its log lines there over OTLP gRPC, under the app's name (`opentelemetry.properties`) and its environment (`deployment.environment`, the Spring profile), and no figures. The traces are the span of every call it serves and of every call it makes (HTTP and the database). The lines are the ones it sends on Azure: from `INFO` up, with the same names beside the text (`CorrelationId`, `RequestPath`, `LoggerName` and the others). The app's extension to the agent (`com.pellerex.api.telemetry`, its own jar) keeps the App Insights rules (every call kept but the three health addresses, and no query text) and adds two things: `RequestOperation`, the name of the request such as `GET /v1/orders/{id}`, on the request's span, on every call the app makes meanwhile and on every line written meanwhile; and a limit on what goes in one call, since the collector refuses one over 4 MB whole (at most 50 records, a line's text and an exception's stack cut at 32,768 bytes and any other value at 4,096, each ending in `[cut]`). Every values file leaves the address empty, so the app runs with the App Insights agent exactly as before; a collector that does not answer never slows the app's answers |
 | Logging | Spring Boot **structured logging** (ECS JSON) fan-out: console + daily-rolling `log-<date>.log`/`.json` files + App Insights (agent ships Logback records); config-driven level; `X-Correlation-Id` on every record |
 | Image | Multi-stage Temurin 21 JDK build → `eclipse-temurin:21-jre`, layered jar, non-root |
 | Hardening | Read-only root FS + writable `/tmp` emptyDir, drop ALL caps, no-priv-esc, runAsNonRoot, seccomp `RuntimeDefault`, no service account token in the pod (`automountServiceAccountToken: false`) |
@@ -30,10 +30,10 @@ pom.xml                       # Spring Boot 4.2, pinned deps
 Dockerfile                    # multi-stage, layered jar, App Insights and OpenTelemetry agents, non-root, unit-tests stage
 applicationinsights.json      # agent self-diagnostics -> console (read-only FS friendly), every request recorded but the health calls, no query text in records
 start-app.sh                  # the image's entrypoint: starts Java with the App Insights agent, or the OpenTelemetry agent when a node collector is named
-opentelemetry.properties      # the OpenTelemetry agent's settings: the app's name, OTLP over gRPC, traces only
+opentelemetry.properties      # the OpenTelemetry agent's settings: the app's name, OTLP over gRPC, traces and log lines, at most 50 in a call
 src/main/java/com/pellerex/api # Application, controllers, config, web advice, model, telemetry (the OpenTelemetry agent extension)
 src/main/resources             # application.yml + application-{staging,production,qualityassurance}.yml
-src/test/java/com/pellerex/api # health, sample+validation, error answers, configtree secret, website list, no-store, node collector traces tests
+src/test/java/com/pellerex/api # health, sample+validation, error answers, configtree secret, website list, no-store, node collector traces and log lines tests
 infrastructure/
   Helm/                        # Deployment+Service(ClusterIP 80-><port-number>)+ServiceAccount, health probes; reached only through the Pellerex gateway inside the cluster, no public address
   secret-provider-class-*.yaml # CSI SecretProviderClass per env (file mount only)
@@ -67,7 +67,9 @@ out to three sinks like the .NET scaffold's Serilog — zero extra dependencies:
    `LOG_FILE_DIRECTORY` (default `logs` locally, `/var/log/app` in-cluster on a writable
    `emptyDir` — the read-only root FS stays intact), pruned after `LOG_RETENTION_DAYS`.
 3. **Azure Application Insights** — the codeless `-javaagent` captures Logback records (INFO+)
-   and ships them with trace↔log correlation; no appender or SDK code needed.
+   and ships them with trace↔log correlation; no appender or SDK code needed. On a shard that names
+   a node collector, the OpenTelemetry agent does the same and sends them there instead (see
+   "Traces and log lines to a node collector" above).
 
 Every ECS record carries `service.name` / `service.version` / `service.environment` (per profile).
 `CorrelationIdFilter` takes an inbound `X-Correlation-Id` as sent when it is at most 128 characters

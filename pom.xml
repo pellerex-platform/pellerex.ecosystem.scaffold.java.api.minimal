@@ -63,6 +63,19 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- What the OpenTelemetry agent keeps of each request, its method and its route, which the app's
+             extension to the agent names the request's records by (RequestOperation). It is a part of
+             the agent itself, in the agent's own version, so nothing is added to the image: optional
+             keeps it out of the app's jar, where Spring Boot would pack a library that is only
+             provided. -->
+        <dependency>
+            <groupId>io.opentelemetry.instrumentation</groupId>
+            <artifactId>opentelemetry-instrumentation-api</artifactId>
+            <version>${opentelemetry-javaagent.version}</version>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+
         <!-- Test (JUnit, MockMvc, RestTestClient, ApplicationContextRunner). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

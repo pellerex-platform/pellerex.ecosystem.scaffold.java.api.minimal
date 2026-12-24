@@ -42,7 +42,8 @@ FROM build AS unit-tests
 
 # What the tests read besides the code: the App Insights agent's settings (ApplicationInsightsSettingsTest),
 # the Helm chart (HealthChartTest and the other chart tests), and the start script and the OpenTelemetry
-# agent's settings, which StartAppScriptTest and NodeCollectorTracesTest start the app with.
+# agent's settings, which StartAppScriptTest, NodeCollectorTracesTest and NodeCollectorLinesTest start the
+# app with.
 COPY applicationinsights.json ./
 COPY infrastructure/Helm ./infrastructure/Helm
 COPY start-app.sh opentelemetry.properties ./
