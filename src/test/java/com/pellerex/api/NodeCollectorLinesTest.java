@@ -116,7 +116,7 @@ class NodeCollectorLinesTest {
             });
         }
 
-        /** The names the App Insights agent sends for the same line (read from its records on 24 Dec 2026), and the request's. */
+        /** The names the App Insights agent sends for the same line, and the request's. */
         @Test
         void theRequestLine_CarriesEveryNameItCarriesOnAzureAndTheRequestsName() throws Exception {
             app.get("/v1/hello");

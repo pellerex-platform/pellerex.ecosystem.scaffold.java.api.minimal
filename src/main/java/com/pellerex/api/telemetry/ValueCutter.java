@@ -10,7 +10,7 @@ import java.util.Map;
  * one call and refuses a larger one whole, so one burst of errors with long stacks would lose every
  * line of the call just when they matter. Two limits together keep a call under it: at most 50 records
  * in one call (opentelemetry.properties), and here the length of each value. They are the same in
- * every API template (plan step 1534, decided 25 Dec 2026).
+ * every API template.
  *
  * <p>Lengths are in bytes as sent, which is UTF-8. A cut value ends in {@link #ENDING}, inside its
  * limit, and is never cut inside a character.

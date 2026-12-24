@@ -11,8 +11,7 @@ import io.opentelemetry.instrumentation.api.internal.HttpRouteState;
  * extension writes it on the request's own span ({@link RequestNamingSpanExporter}), on every call the
  * app makes meanwhile ({@link RequestNamingSpanProcessor}) and on every line written meanwhile
  * ({@link AzureMatchingLogRecordProcessor}). Pellerex's Logs page finds and groups an app's records
- * by it, so the attribute's name and the value's form are the same in every API template (plan step
- * 1534, decided 25 Dec 2026).
+ * by it, so the attribute's name and the value's form are the same in every API template.
  *
  * <p>While a request is served, its method and route are read from what the agent itself keeps of the
  * request in OpenTelemetry's context. The agent keeps it for a health call too, which has no span.

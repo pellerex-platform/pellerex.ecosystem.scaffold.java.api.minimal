@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
  */
 final class StandInNodeCollector implements AutoCloseable {
 
-    /** The largest call the real node collector takes (measured on 25 Dec 2026, plan step 1534). */
+    /** The largest call the real node collector takes: it refuses a larger one whole. */
     private static final int LARGEST_CALL_BYTES = 4 * 1024 * 1024;
 
     /** What it answers when told to refuse lines. */
