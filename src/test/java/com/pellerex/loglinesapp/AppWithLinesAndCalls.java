@@ -16,7 +16,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -79,19 +78,17 @@ public final class AppWithLinesAndCalls {
 
         /** Writes a line, calls another service and asks the database, all in one call. */
         @GetMapping("/v1/orders/{id}")
-        String readOrder(@PathVariable String id) throws SQLException {
+        void readOrder() throws SQLException {
             log.debug(LINE_BELOW_THE_LOWEST_LEVEL);
             log.info(LINE_OF_THE_ORDER_ROUTE);
             callTheStandInService();
             StandInDatabase.run("SELECT 1");
-            return id;
         }
 
         /** A route whose variable must match a pattern, which Spring writes in the route. */
         @GetMapping("/v1/invoices/{number:[0-9]{3}}")
-        String readInvoice(@PathVariable String number) {
+        void readInvoice() {
             log.info(LINE_OF_THE_INVOICE_ROUTE);
-            return number;
         }
 
         @GetMapping("/v1/caught-error")
