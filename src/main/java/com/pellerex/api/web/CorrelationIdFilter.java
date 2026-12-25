@@ -44,6 +44,9 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     /** MDC key included on every log record within the request (portal-contract name). */
     public static final String CORRELATION_ID_MDC_KEY = "CorrelationId";
 
+    /** The answer's status on the request line, by which the node collector path knows that line (AzureMatchingLogRecordProcessor). */
+    public static final String STATUS_CODE_MDC_KEY = "StatusCode";
+
     /**
      * A caller's correlation id is taken as sent only when it matches this. The id comes from
      * outside and is written to the logs and to the reply, so only a run of at most 128 ASCII
@@ -94,7 +97,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
             HttpServletRequest request, HttpServletResponse response, long start) {
         double elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
         String elapsed = String.format(Locale.ROOT, "%.3f", elapsedMs);
-        MDC.put("StatusCode", String.valueOf(response.getStatus()));
+        MDC.put(STATUS_CODE_MDC_KEY, String.valueOf(response.getStatus()));
         MDC.put("RequestMethod", request.getMethod());
         MDC.put("RequestPath", request.getRequestURI());
         MDC.put("Elapsed", elapsed);

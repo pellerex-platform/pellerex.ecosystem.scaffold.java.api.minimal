@@ -888,12 +888,54 @@
           "version": "1.68.0",
           "checksumAlgorithm": "SHA-256",
           "checksum": "921398d19e2723a356a4e86442daa8e7cb3d8edd84e97e44f5e34807e9b46c2a",
+          "scope": "test",
+          "resolved": "https://repo.maven.apache.org/maven2/io/opentelemetry/opentelemetry-api/1.68.0/opentelemetry-api-1.68.0.jar",
+          "selectedVersion": "1.68.0",
+          "included": false,
+          "id": "io.opentelemetry:opentelemetry-api:1.68.0",
+          "parent": "io.opentelemetry:opentelemetry-sdk-testing:1.68.0",
+          "children": []
+        },
+        {
+          "groupId": "io.opentelemetry",
+          "artifactId": "opentelemetry-sdk",
+          "version": "1.68.0",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "49a59f222fa2c676e5868a67077ce06fc30f428de6e0eb542691c7b555f6cd33",
+          "scope": "test",
+          "resolved": "https://repo.maven.apache.org/maven2/io/opentelemetry/opentelemetry-sdk/1.68.0/opentelemetry-sdk-1.68.0.jar",
+          "selectedVersion": "1.68.0",
+          "included": false,
+          "id": "io.opentelemetry:opentelemetry-sdk:1.68.0",
+          "parent": "io.opentelemetry:opentelemetry-sdk-testing:1.68.0",
+          "children": []
+        }
+      ]
+    },
+    {
+      "groupId": "io.opentelemetry.instrumentation",
+      "artifactId": "opentelemetry-instrumentation-api",
+      "version": "2.34.0",
+      "checksumAlgorithm": "SHA-256",
+      "checksum": "752e58219aff1a629cb85190b4477abe313664680a17a0b591396132532f2330",
+      "scope": "provided",
+      "resolved": "https://repo.maven.apache.org/maven2/io/opentelemetry/instrumentation/opentelemetry-instrumentation-api/2.34.0/opentelemetry-instrumentation-api-2.34.0.jar",
+      "selectedVersion": "2.34.0",
+      "included": true,
+      "id": "io.opentelemetry.instrumentation:opentelemetry-instrumentation-api:2.34.0",
+      "children": [
+        {
+          "groupId": "io.opentelemetry",
+          "artifactId": "opentelemetry-api",
+          "version": "1.68.0",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "921398d19e2723a356a4e86442daa8e7cb3d8edd84e97e44f5e34807e9b46c2a",
           "scope": "provided",
           "resolved": "https://repo.maven.apache.org/maven2/io/opentelemetry/opentelemetry-api/1.68.0/opentelemetry-api-1.68.0.jar",
           "selectedVersion": "1.68.0",
           "included": true,
           "id": "io.opentelemetry:opentelemetry-api:1.68.0",
-          "parent": "io.opentelemetry:opentelemetry-sdk-testing:1.68.0",
+          "parent": "io.opentelemetry.instrumentation:opentelemetry-instrumentation-api:2.34.0",
           "children": [
             {
               "groupId": "io.opentelemetry",
@@ -928,16 +970,45 @@
         },
         {
           "groupId": "io.opentelemetry",
-          "artifactId": "opentelemetry-sdk",
-          "version": "1.68.0",
+          "artifactId": "opentelemetry-api-incubator",
+          "version": "1.68.0-alpha",
           "checksumAlgorithm": "SHA-256",
-          "checksum": "49a59f222fa2c676e5868a67077ce06fc30f428de6e0eb542691c7b555f6cd33",
-          "scope": "test",
-          "resolved": "https://repo.maven.apache.org/maven2/io/opentelemetry/opentelemetry-sdk/1.68.0/opentelemetry-sdk-1.68.0.jar",
-          "selectedVersion": "1.68.0",
-          "included": false,
-          "id": "io.opentelemetry:opentelemetry-sdk:1.68.0",
-          "parent": "io.opentelemetry:opentelemetry-sdk-testing:1.68.0",
+          "checksum": "97b8fd72f6e83dd2ee2fef7da754f39738acffcc0b503e325b98950d06bc8f99",
+          "scope": "provided",
+          "resolved": "https://repo.maven.apache.org/maven2/io/opentelemetry/opentelemetry-api-incubator/1.68.0-alpha/opentelemetry-api-incubator-1.68.0-alpha.jar",
+          "selectedVersion": "1.68.0-alpha",
+          "included": true,
+          "id": "io.opentelemetry:opentelemetry-api-incubator:1.68.0-alpha",
+          "parent": "io.opentelemetry.instrumentation:opentelemetry-instrumentation-api:2.34.0",
+          "children": [
+            {
+              "groupId": "io.opentelemetry",
+              "artifactId": "opentelemetry-api",
+              "version": "1.68.0",
+              "checksumAlgorithm": "SHA-256",
+              "checksum": "921398d19e2723a356a4e86442daa8e7cb3d8edd84e97e44f5e34807e9b46c2a",
+              "scope": "provided",
+              "resolved": "https://repo.maven.apache.org/maven2/io/opentelemetry/opentelemetry-api/1.68.0/opentelemetry-api-1.68.0.jar",
+              "selectedVersion": "1.68.0",
+              "included": false,
+              "id": "io.opentelemetry:opentelemetry-api:1.68.0",
+              "parent": "io.opentelemetry:opentelemetry-api-incubator:1.68.0-alpha",
+              "children": []
+            }
+          ]
+        },
+        {
+          "groupId": "io.opentelemetry.semconv",
+          "artifactId": "opentelemetry-semconv",
+          "version": "1.45.0",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "e2f29c8b11472ce8bbdb2a320ea73ffb19a703e780dc553f6e4e662b706cf207",
+          "scope": "provided",
+          "resolved": "https://repo.maven.apache.org/maven2/io/opentelemetry/semconv/opentelemetry-semconv/1.45.0/opentelemetry-semconv-1.45.0.jar",
+          "selectedVersion": "1.45.0",
+          "included": true,
+          "id": "io.opentelemetry.semconv:opentelemetry-semconv:1.45.0",
+          "parent": "io.opentelemetry.instrumentation:opentelemetry-instrumentation-api:2.34.0",
           "children": []
         }
       ]

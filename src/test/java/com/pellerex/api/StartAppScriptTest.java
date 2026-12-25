@@ -77,7 +77,7 @@ class StartAppScriptTest {
     @Test
     void theAppStartsWithTheOpenTelemetryAgentAlone_WhenTheShardNamesANodeCollector() throws Exception {
         List<String> started = startTheApp(Map.of(
-                "OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel-collector.monitoring:4317",
+                "OTEL_EXPORTER_OTLP_ENDPOINT", "http://customer-apps-collector.monitoring:4317",
                 "SPRING_PROFILES_ACTIVE", "staging"));
 
         String folder = started.get(0);

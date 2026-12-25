@@ -4,9 +4,10 @@
 # - OTEL_EXPORTER_OTLP_ENDPOINT empty or not set (the chart leaves it out unless the shard's values
 #   name a node collector): the Application Insights agent, exactly the command the image ran before
 #   it had a choice.
-# - OTEL_EXPORTER_OTLP_ENDPOINT set: the OpenTelemetry agent, which sends the app's traces there, with
-#   its settings (opentelemetry.properties), the app's extension to it, and the environment the app
-#   runs in (the first Spring profile) on every span as deployment.environment.
+# - OTEL_EXPORTER_OTLP_ENDPOINT set: the OpenTelemetry agent, which sends the app's traces and log
+#   lines there, with its settings (opentelemetry.properties), the app's extension to it, and the
+#   environment the app runs in (the first Spring profile) on every span and line as
+#   deployment.environment.
 #
 # Every file sits beside this script (/app in the image). exec hands the script's place to Java, so
 # Java gets the stop signal from Kubernetes itself and shuts down gracefully.

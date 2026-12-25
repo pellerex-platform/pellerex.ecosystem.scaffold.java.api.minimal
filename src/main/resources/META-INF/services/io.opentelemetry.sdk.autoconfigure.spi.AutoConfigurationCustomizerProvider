@@ -1,1 +1,2 @@
 com.pellerex.api.telemetry.NodeCollectorTracesCustomizerProvider
+com.pellerex.api.telemetry.NodeCollectorLinesCustomizerProvider

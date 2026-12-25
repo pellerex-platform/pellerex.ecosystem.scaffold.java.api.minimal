@@ -8,19 +8,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.pellerex.api.StandInNodeCollector.ReceivedSpan;
 import com.pellerex.api.health.HealthAddresses;
 import com.pellerex.outgoingcallapp.AppWithAnOutgoingCall;
-import com.sun.net.httpserver.HttpServer;
 import io.opentelemetry.proto.trace.v1.Span.SpanKind;
 import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
@@ -32,8 +26,8 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * An app whose shard names a node collector sends its traces there over gRPC: the span of each call
  * it serves and of each call it makes, under the app's name and its environment, with no query text
- * and without the health calls, and nothing but traces. A node collector that does not answer never
- * slows the app's answers.
+ * and without the health calls, and no figures. A node collector that does not answer never slows the
+ * app's answers.
  *
  * <p>The app runs as its image runs it, through start-app.sh with the real OpenTelemetry agent, its
  * settings and the app's extension to it ({@link AppStartedAsTheImageStartsIt}); the node collector
@@ -49,7 +43,7 @@ class NodeCollectorTracesTest {
     class WhenTheNodeCollectorAnswers {
 
         private StandInNodeCollector collector;
-        private HttpServer standInService;
+        private StandInService standInService;
         private AppStartedAsTheImageStartsIt app;
         private ReceivedSpan servedCall;
         private ReceivedSpan callTheAppMade;
@@ -62,11 +56,11 @@ class NodeCollectorTracesTest {
         void startTheAppAndCallItOnce(@TempDir Path appFolder) throws Exception {
             AppStartedAsTheImageStartsIt.assumeTheImageFilesAreInThisBuild();
             collector = StandInNodeCollector.start();
-            standInService = startTheStandInService();
+            standInService = StandInService.start();
             app = AppStartedAsTheImageStartsIt.start(appFolder, AppWithAnOutgoingCall.class, Map.of(
                     "OTEL_EXPORTER_OTLP_ENDPOINT", collector.address(),
                     "SPRING_PROFILES_ACTIVE", "staging",
-                    STAND_IN_SERVICE_ADDRESS, "http://127.0.0.1:" + standInService.getAddress().getPort(),
+                    STAND_IN_SERVICE_ADDRESS, standInService.address(),
                     // Only how often figures would go out, so any figure would reach the collector during the test
                     "OTEL_METRIC_EXPORT_INTERVAL", "500"));
 
@@ -91,7 +85,7 @@ class NodeCollectorTracesTest {
                 app.close();
             }
             if (standInService != null) {
-                standInService.stop(0);
+                standInService.close();
             }
             if (collector != null) {
                 collector.close();
@@ -104,7 +98,7 @@ class NodeCollectorTracesTest {
             assertThat(callTheAppMade.parentSpanId()).as("the call the app made sits inside the served call")
                     .isEqualTo(servedCall.spanId());
             assertThat(callTheAppMade.attribute("url.full"))
-                    .startsWith("http://127.0.0.1:" + standInService.getAddress().getPort() + "/v1/items");
+                    .startsWith(standInService.address() + "/v1/items");
             assertThat(callTheAppMade.attribute("http.response.status_code")).isEqualTo("200");
             assertThat(servedCall.attribute("http.route")).isEqualTo(OUTGOING_CALL_PATH);
         }
@@ -136,10 +130,9 @@ class NodeCollectorTracesTest {
                     assertThat(HealthAddresses.CALLED_BY_KUBERNETES).contains(span.attribute("url.path")));
         }
 
-        /** The real node collector refuses log lines from an app with no log group of its own, and takes no figures. */
+        /** The real node collector takes no figures. The app's log lines have tests of their own (NodeCollectorLinesTest). */
         @Test
-        void noLogLineAndNoFigure_IsSentToTheNodeCollector() {
-            assertThat(collector.logBatchesReceived()).as("batches of log lines").isZero();
+        void noFigure_IsSentToTheNodeCollector() {
             assertThat(collector.figureBatchesReceived()).as("batches of figures").isZero();
         }
 
@@ -149,19 +142,6 @@ class NodeCollectorTracesTest {
             } catch (IOException unreadable) {
                 return "(the app's output could not be read: " + unreadable.getMessage() + ")";
             }
-        }
-
-        /** Another service the route calls: it answers "items" to anything. */
-        private HttpServer startTheStandInService() throws IOException {
-            HttpServer service = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            service.createContext("/", exchange -> {
-                byte[] body = "items".getBytes(StandardCharsets.UTF_8);
-                exchange.sendResponseHeaders(200, body.length);
-                exchange.getResponseBody().write(body);
-                exchange.close();
-            });
-            service.start();
-            return service;
         }
     }
 
@@ -216,41 +196,6 @@ class NodeCollectorTracesTest {
 
             assertThat(collector.connectionsTaken()).as("the agent's connections to the collector").isPositive();
             assertThat(calls).isGreaterThan(20);
-        }
-    }
-
-    /** A node collector that takes the agent's connection and then never answers, as a hung one does. */
-    private static final class SilentNodeCollector implements AutoCloseable {
-
-        private final ServerSocket socket = new ServerSocket(0);
-        private final List<Socket> connections = new CopyOnWriteArrayList<>();
-
-        SilentNodeCollector() throws IOException {
-            Thread.ofVirtual().start(() -> {
-                while (!socket.isClosed()) {
-                    try {
-                        connections.add(socket.accept());
-                    } catch (IOException closed) {
-                        // The test is over
-                    }
-                }
-            });
-        }
-
-        String address() {
-            return "http://127.0.0.1:" + socket.getLocalPort();
-        }
-
-        int connectionsTaken() {
-            return connections.size();
-        }
-
-        @Override
-        public void close() throws IOException {
-            socket.close();
-            for (Socket connection : connections) {
-                connection.close();
-            }
         }
     }
 }

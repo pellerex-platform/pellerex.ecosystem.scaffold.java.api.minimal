@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -98,7 +99,12 @@ final class AppStartedAsTheImageStartsIt implements AutoCloseable {
     }
 
     HttpResponse<String> get(String pathAndQuery) throws IOException, InterruptedException {
+        return call("GET", pathAndQuery);
+    }
+
+    HttpResponse<String> call(String method, String pathAndQuery) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + pathAndQuery))
+                .method(method, HttpRequest.BodyPublishers.noBody())
                 .timeout(Duration.ofSeconds(10))
                 .build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -107,6 +113,14 @@ final class AppStartedAsTheImageStartsIt implements AutoCloseable {
     /** What the app has written so far, for a failure message. */
     String outputSoFar() throws IOException {
         return Files.readString(output);
+    }
+
+    /** What the telemetry agent has written so far about itself, for a failure message: the app's own output can be long. */
+    String agentsOwnMessages() throws IOException {
+        return outputSoFar().lines()
+                .filter(line -> line.startsWith("[otel.javaagent") || line.startsWith("Exception in thread") || line.startsWith("\tat "))
+                .limit(60)
+                .collect(Collectors.joining("\n"));
     }
 
     /** Stops the app as Kubernetes does, with the stop signal, and waits for it to end. */

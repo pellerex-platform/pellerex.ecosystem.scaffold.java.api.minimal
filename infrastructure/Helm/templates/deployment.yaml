@@ -95,8 +95,8 @@ spec:
                   fieldPath: {{ $v | quote }}
             {{- end }}
             # The shard's node collector, only when its values name one: start-app.sh then starts the
-            # app with the OpenTelemetry agent, which sends the app's traces there. An empty value
-            # leaves the variable out, so the app runs with the App Insights agent.
+            # app with the OpenTelemetry agent, which sends the app's traces and log lines there. An
+            # empty value leaves the variable out, so the app runs with the App Insights agent.
             {{- with .Values.nodeCollectorEndpoint }}
             - name: "OTEL_EXPORTER_OTLP_ENDPOINT"
               value: {{ . | quote }}

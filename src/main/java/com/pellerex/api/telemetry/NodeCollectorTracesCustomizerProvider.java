@@ -6,8 +6,9 @@ import io.opentelemetry.sdk.autoconfigure.spi.AutoConfigurationCustomizerProvide
 /**
  * The app's extension to the OpenTelemetry agent, which the image starts the app with when its shard
  * names a node collector (start-app.sh; everywhere else the app runs with the Application Insights
- * agent and this class is never loaded). It makes the traces the agent sends keep to the same rules
- * as the Application Insights agent's settings (applicationinsights.json):
+ * agent and this class is never loaded). This part looks after the app's traces, and {@link
+ * NodeCollectorLinesCustomizerProvider} after its log lines. It makes the traces the agent sends keep
+ * to the same rules as the Application Insights agent's settings (applicationinsights.json):
  *
  * <ul>
  *   <li>calls to the three health addresses are left out ({@link HealthCallsLeftOutSampler}), in place
@@ -16,8 +17,16 @@ import io.opentelemetry.sdk.autoconfigure.spi.AutoConfigurationCustomizerProvide
  *       exporter the agent sets up from opentelemetry.properties.
  * </ul>
  *
- * <p>The agent finds it through the file that names it in META-INF/services, in the extension's own
- * jar (pom.xml), and loads it once, as it starts.
+ * <p>And to two rules of the node collector's own:
+ *
+ * <ul>
+ *   <li>a call the app serves and each call it makes meanwhile carry the name of the request, which
+ *       Azure adds by itself ({@link RequestNamingSpanExporter}, {@link RequestNamingSpanProcessor});
+ *   <li>no value is too long for the collector ({@link ValueCuttingSpanExporter}).
+ * </ul>
+ *
+ * <p>The agent finds both parts through the file that names them in META-INF/services, in the
+ * extension's own jar (pom.xml), and loads each once, as it starts.
  */
 public final class NodeCollectorTracesCustomizerProvider implements AutoConfigurationCustomizerProvider {
 
@@ -25,6 +34,10 @@ public final class NodeCollectorTracesCustomizerProvider implements AutoConfigur
     public void customize(AutoConfigurationCustomizer autoConfiguration) {
         autoConfiguration
                 .addSamplerCustomizer((configuredSampler, settings) -> new HealthCallsLeftOutSampler())
-                .addSpanExporterCustomizer((otlpExporter, settings) -> new QueryTextRemovingSpanExporter(otlpExporter));
+                .addTracerProviderCustomizer((tracerProvider, settings) ->
+                        tracerProvider.addSpanProcessor(new RequestNamingSpanProcessor()))
+                // A span passes from the outermost to the OTLP exporter, so its values are cut last
+                .addSpanExporterCustomizer((otlpExporter, settings) -> new QueryTextRemovingSpanExporter(
+                        new RequestNamingSpanExporter(new ValueCuttingSpanExporter(otlpExporter))));
     }
 }
