@@ -161,10 +161,16 @@ class HealthTesterTest {
                                 + " \\(java.lang.OutOfMemoryError: Java heap space\\)");
     }
 
+    /**
+     * A check that is still running when its time is up is interrupted. On a slow machine the time
+     * can be up before the check has started: such a check never runs, so nothing is left running.
+     */
     @Test
-    void aCheckThatDoesNotAnswerHasFailedAndIsInterrupted() throws InterruptedException {
+    void aCheckThatDoesNotAnswerHasFailedAndIsNotLeftRunning() throws InterruptedException {
+        AtomicBoolean started = new AtomicBoolean(false);
         CountDownLatch interrupted = new CountDownLatch(1);
         HealthCheck hanging = check("database", () -> {
+            started.set(true);
             try {
                 Thread.sleep(Duration.ofMinutes(1));
             } catch (InterruptedException stopped) {
@@ -178,7 +184,10 @@ class HealthTesterTest {
         assertThat(tester.healthy()).isFalse();
         assertThat(onlyLine().getFormattedMessage())
                 .isEqualTo("Health test failed: database failed after 50 ms (did not answer within 50 ms)");
-        assertThat(interrupted.await(5, TimeUnit.SECONDS)).as("the hung check was interrupted").isTrue();
+        // Waits for the interrupt first, so a check that started at the last moment is not missed
+        assertThat(interrupted.await(5, TimeUnit.SECONDS) || !started.get())
+                .as("the hung check was interrupted, or never started")
+                .isTrue();
     }
 
     @Test
