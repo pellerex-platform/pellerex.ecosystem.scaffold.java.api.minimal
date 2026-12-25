@@ -37,6 +37,7 @@ src/test/java/com/pellerex/api # health, sample+validation, error answers, confi
 infrastructure/
   Helm/                        # Deployment+Service(ClusterIP 80-><port-number>)+ServiceAccount, health probes; reached only through the Pellerex gateway inside the cluster, no public address
   secret-provider-class-*.yaml # CSI SecretProviderClass per env (file mount only)
+  aws/secret-provider-class-*.yaml # the same secrets, in files with the same names, for an app that runs on AWS
   azure-containers-pipelines.yml # unit tests -> test-coverage artifact -> docker build -> push
 ```
 
