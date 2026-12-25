@@ -340,7 +340,10 @@ class NodeCollectorLinesTest {
         }
     }
 
-    /** What the app still holds when it is told to stop goes out before it ends. */
+    /**
+     * What the app still holds when it is told to stop goes out before it ends. The call is over by
+     * then: a call that is still open when the app is told to stop is not part of what this checks.
+     */
     @Nested
     class WhenTheAppStopsRightAfterACall {
 
@@ -353,7 +356,7 @@ class NodeCollectorLinesTest {
                         // So long that only the stop itself can send anything
                         "OTEL_BSP_SCHEDULE_DELAY", "600000",
                         "OTEL_BLRP_SCHEDULE_DELAY", "600000"))) {
-                    app.get("/v1/hello");
+                    assertThat(app.getAndWaitUntilTheCallIsOver("/v1/hello")).startsWith("HTTP/1.1 200");
                 }
 
                 assertThat(collector.linesReceived()).anySatisfy(line -> assertThat(line.attribute("RequestPath")).isEqualTo("/v1/hello"));

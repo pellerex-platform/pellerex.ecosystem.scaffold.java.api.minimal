@@ -6,11 +6,13 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -48,6 +50,9 @@ final class AppStartedAsTheImageStartsIt implements AutoCloseable {
             "OTEL_", "APPLICATIONINSIGHTS_", "SPRING_", "SERVER_", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS");
 
     private static final Duration START_TIME_LIMIT = Duration.ofSeconds(90);
+
+    /** How long one call may take. */
+    private static final Duration CALL_TIME_LIMIT = Duration.ofSeconds(10);
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final Process app;
@@ -105,9 +110,23 @@ final class AppStartedAsTheImageStartsIt implements AutoCloseable {
     HttpResponse<String> call(String method, String pathAndQuery) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + pathAndQuery))
                 .method(method, HttpRequest.BodyPublishers.noBody())
-                .timeout(Duration.ofSeconds(10))
+                .timeout(CALL_TIME_LIMIT)
                 .build();
         return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * Makes one call and returns the whole reply as text once the app's server is done with the call.
+     * A reply can arrive a moment before that, while the server still ends the call's span. So the
+     * call asks the server to close the connection, which it does only after it has ended the call.
+     */
+    String getAndWaitUntilTheCallIsOver(String path) throws IOException {
+        try (Socket connection = new Socket("127.0.0.1", port)) {
+            connection.setSoTimeout((int) CALL_TIME_LIMIT.toMillis());
+            String request = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+            connection.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            return new String(connection.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     /** What the app has written so far, for a failure message. */
