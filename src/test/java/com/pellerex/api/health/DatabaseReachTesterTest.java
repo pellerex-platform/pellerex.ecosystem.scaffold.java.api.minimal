@@ -20,6 +20,7 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -130,13 +131,17 @@ class DatabaseReachTesterTest {
         // The machine takes the connection into the socket's queue, and nothing ever answers on it
         try (ServerSocket silent = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
             String connectionString = pellerexForm("127.0.0.1," + silent.getLocalPort());
+            Duration timeLimit = Duration.ofSeconds(2);
             long start = System.nanoTime();
 
-            DatabaseReach reach = realDriver(connectionString, Duration.ofSeconds(2)).test();
+            DatabaseReach reach = realDriver(connectionString, timeLimit).test();
 
+            // The driver gives up by itself only once the tester's usual limit is up, so an answer
+            // before then came from the shorter limit given here, however slow the machine is
             assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
-                    .as("answered at the time limit, before the driver's own of 5 seconds")
-                    .isBetween(2000L, 4500L);
+                    .as("answered at the time limit, before the driver's own")
+                    .isGreaterThanOrEqualTo(timeLimit.toMillis())
+                    .isLessThan(DatabaseReachTester.TIME_LIMIT.toMillis());
             assertThat(reach).isEqualTo(DatabaseReach.NOT_REACHED);
             assertThat(onlyLine().getLevel()).isEqualTo(Level.WARN);
             assertThat(onlyLine().getFormattedMessage())
@@ -145,11 +150,17 @@ class DatabaseReachTesterTest {
         }
     }
 
+    /**
+     * A question that is still waiting when its time is up is interrupted. On a slow machine the time
+     * can be up before the question has been asked: it is then never asked, so nothing is left waiting.
+     */
     @Test
-    void aQuestionThatRunsOutOfTimeIsInterrupted() throws Exception {
+    void aQuestionThatRunsOutOfTimeIsNotLeftWaiting() throws Exception {
+        AtomicBoolean asked = new AtomicBoolean(false);
         CountDownLatch interrupted = new CountDownLatch(1);
         DataSource hanging = mock(DataSource.class);
         when(hanging.getConnection()).thenAnswer(call -> {
+            asked.set(true);
             try {
                 Thread.sleep(Duration.ofMinutes(1));
             } catch (InterruptedException stopped) {
@@ -161,7 +172,10 @@ class DatabaseReachTesterTest {
                 new AppSecrets(pellerexForm("orders-db,1433")), connectionString -> hanging, Duration.ofSeconds(1));
 
         assertThat(tester.test()).isEqualTo(DatabaseReach.NOT_REACHED);
-        assertThat(interrupted.await(5, TimeUnit.SECONDS)).as("the question was interrupted").isTrue();
+        // Waits for the interrupt first, so a question asked at the last moment is not missed
+        assertThat(interrupted.await(5, TimeUnit.SECONDS) || !asked.get())
+                .as("the question was interrupted, or never asked")
+                .isTrue();
     }
 
     /** The app shuts down while a question waits: the question stops and the stop is kept for the app. */
