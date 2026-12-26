@@ -16,6 +16,7 @@ import static com.pellerex.loglinesapp.AppWithLinesAndCalls.LINE_OF_THE_ORDER_RO
 import static com.pellerex.loglinesapp.AppWithLinesAndCalls.MESSAGE_OF_THE_ERRORS;
 import static com.pellerex.loglinesapp.AppWithLinesAndCalls.STAND_IN_SERVICE_ADDRESS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import com.pellerex.api.StandInNodeCollector.ReceivedLine;
 import com.pellerex.api.StandInNodeCollector.ReceivedSpan;
@@ -31,6 +32,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
@@ -268,7 +271,7 @@ class NodeCollectorLinesTest {
             collector.refuseLines(true);
             try {
                 app.get("/v1/orders/47");
-                awaitTheAppsOutput(StandInNodeCollector.REASON_FOR_REFUSING);
+                awaitTheOutputOf(app, StandInNodeCollector.REASON_FOR_REFUSING);
             } finally {
                 collector.refuseLines(false);
             }
@@ -330,19 +333,11 @@ class NodeCollectorLinesTest {
         private List<ReceivedLine> linesOf(ReceivedSpan request) {
             return collector.linesReceived().stream().filter(line -> line.traceId().equals(request.traceId())).toList();
         }
-
-        private void awaitTheAppsOutput(String text) throws Exception {
-            long deadline = System.nanoTime() + ARRIVAL_LIMIT.toNanos();
-            while (!app.outputSoFar().contains(text)) {
-                assertThat(System.nanoTime()).as("the app wrote \"%s\" in time", text).isLessThan(deadline);
-                Thread.sleep(100);
-            }
-        }
     }
 
     /**
      * What the app still holds when it is told to stop goes out before it ends. The call is over by
-     * then: a call that is still open when the app is told to stop is not part of what this checks.
+     * then; {@link WhenACallIsStillOpenAsTheAppIsToldToStop} has the calls that are not.
      */
     @Nested
     class WhenTheAppStopsRightAfterACall {
@@ -365,11 +360,118 @@ class NodeCollectorLinesTest {
         }
     }
 
+    /** The app finishes a call it is still serving when it is told to stop, and its records go out too. */
+    @Nested
+    class WhenACallIsStillOpenAsTheAppIsToldToStop {
+
+        /** What Spring Boot writes as the web server begins to finish the calls it holds. */
+        private static final String WEB_SERVER_IS_STOPPING = "Commencing graceful shutdown";
+
+        /**
+         * How long the call stays open after that. An agent that does not wait for the call sends what
+         * it holds and closes within this time, and the test goes on as soon as it does. Nothing tells
+         * from outside that an agent is waiting, so only then is the whole time used.
+         */
+        private static final Duration CALL_STAYS_OPEN = Duration.ofSeconds(2);
+
+        /**
+         * The longest the app may take to stop: 20 seconds for its open calls, then one send of what it
+         * holds, with room for a machine busy with other work.
+         */
+        private static final Duration LONGEST_STOP = Duration.ofSeconds(30);
+
+        /** The same with a collector that never answers: the agent gives its last sends 10 seconds, all together. */
+        private static final Duration LONGEST_STOP_WITHOUT_A_COLLECTOR = Duration.ofSeconds(40);
+
+        @Test
+        void theCallsLastLineAndSpan_StillArrive(@TempDir Path appFolder) throws Exception {
+            AppStartedAsTheImageStartsIt.assumeTheImageFilesAreInThisBuild();
+            try (StandInNodeCollector collector = StandInNodeCollector.start(); StandInService standInService = StandInService.start()) {
+                HttpResponse<String> reply;
+                try (AppStartedAsTheImageStartsIt app = startSendingOnlyAsItStops(appFolder, collector.address(), standInService)) {
+                    app.getAndWaitUntilTheCallIsOver("/v1/hello");
+                    CompletableFuture<HttpResponse<String>> openCall = openACall(app, standInService);
+
+                    app.tellToStop();
+                    awaitTheOutputOf(app, WEB_SERVER_IS_STOPPING);
+                    collector.awaitSpan(span -> "/v1/hello".equals(span.attribute("url.path")), CALL_STAYS_OPEN);
+                    standInService.answer();
+                    reply = openCall.get(ARRIVAL_LIMIT.toSeconds(), TimeUnit.SECONDS);
+                }
+
+                assertThat(reply.statusCode()).as("the app finishes the call").isEqualTo(200);
+                // The route writes its line before the call is held open, so it names the call's trace in any case
+                String traceId = collector.linesReceived().stream()
+                        .filter(line -> line.text().equals(LINE_OF_THE_ORDER_ROUTE)).findFirst().orElseThrow().traceId();
+                assertSoftly(all -> {
+                    all.assertThat(collector.spansReceived()).as("the addresses of the calls whose spans arrived")
+                            .extracting(span -> span.attribute("url.path")).contains("/v1/orders/41");
+                    all.assertThat(collector.linesReceived()).as("the addresses of the calls whose request lines arrived")
+                            .extracting(line -> line.attribute("RequestPath")).contains("/v1/orders/41");
+                    all.assertThat(collector.linesReceived().stream().filter(line -> line.traceId().equals(traceId))).as("the call's lines")
+                            .extracting(ReceivedLine::text).contains(LINE_AFTER_THE_ANSWER);
+                });
+            }
+        }
+
+        @Test
+        void theAppStopsInTimeAndSendsWhatItHolds_WhenTheCallNeverEnds(@TempDir Path appFolder) throws Exception {
+            AppStartedAsTheImageStartsIt.assumeTheImageFilesAreInThisBuild();
+            try (StandInNodeCollector collector = StandInNodeCollector.start()) {
+                assertThat(stopDuringACallThatNeverEnds(appFolder, collector.address())).as("the time the app took to stop").isLessThan(LONGEST_STOP);
+
+                assertThat(collector.spansReceived()).extracting(span -> span.attribute("url.path")).contains("/v1/hello");
+            }
+        }
+
+        @Test
+        void theAppStopsInTime_WhenTheCallNeverEndsAndTheCollectorNeverAnswers(@TempDir Path appFolder) throws Exception {
+            AppStartedAsTheImageStartsIt.assumeTheImageFilesAreInThisBuild();
+            try (SilentNodeCollector collector = new SilentNodeCollector()) {
+                assertThat(stopDuringACallThatNeverEnds(appFolder, collector.address())).as("the time the app took to stop")
+                        .isLessThan(LONGEST_STOP_WITHOUT_A_COLLECTOR);
+            }
+        }
+
+        /** Starts the app, lets it serve one call to its end and one that never ends, stops it, and returns how long the stop took. */
+        private Duration stopDuringACallThatNeverEnds(Path appFolder, String collectorAddress) throws Exception {
+            try (StandInService standInService = StandInService.start()) {
+                long stopBegins;
+                try (AppStartedAsTheImageStartsIt app = startSendingOnlyAsItStops(appFolder, collectorAddress, standInService)) {
+                    app.getAndWaitUntilTheCallIsOver("/v1/hello");
+                    openACall(app, standInService);
+                    stopBegins = System.nanoTime();
+                }
+                return Duration.ofNanos(System.nanoTime() - stopBegins);
+            }
+        }
+
+        private AppStartedAsTheImageStartsIt startSendingOnlyAsItStops(Path appFolder, String collectorAddress, StandInService standInService) throws Exception {
+            return AppStartedAsTheImageStartsIt.start(appFolder, AppWithLinesAndCalls.class, Map.of(
+                    "OTEL_EXPORTER_OTLP_ENDPOINT", collectorAddress,
+                    STAND_IN_SERVICE_ADDRESS, standInService.address(),
+                    // So long that only the stop itself can send anything
+                    "OTEL_BSP_SCHEDULE_DELAY", "600000",
+                    "OTEL_BLRP_SCHEDULE_DELAY", "600000"));
+        }
+
+        /** A call that stays open until the service it calls is told to answer. */
+        private CompletableFuture<HttpResponse<String>> openACall(AppStartedAsTheImageStartsIt app, StandInService standInService) throws InterruptedException {
+            standInService.holdItsAnswers();
+            CompletableFuture<HttpResponse<String>> openCall = app.startGetting("/v1/orders/41");
+            assertThat(standInService.awaitTheHeldCall(ARRIVAL_LIMIT)).as("the app is in the middle of the call").isTrue();
+            return openCall;
+        }
+    }
+
     @Nested
     class WhenTheNodeCollectorNeverAnswers {
 
-        /** The slowest answer allowed: the sample route answers in a few milliseconds. */
-        private static final Duration SLOWEST_ANSWER = Duration.ofSeconds(1);
+        /**
+         * The slowest answer allowed. The sample route answers in a few milliseconds, a busy build machine can
+         * stand still for a second or two, and a call that waited for the collector would take the 10 seconds.
+         */
+        private static final Duration SLOWEST_ANSWER = Duration.ofSeconds(5);
 
         /** The longest the app may take to stop: the agent gives its last sends 10 seconds, all together. */
         private static final Duration LONGEST_STOP = Duration.ofSeconds(20);
@@ -395,6 +497,14 @@ class NodeCollectorLinesTest {
 
                 assertThat(Duration.ofNanos(System.nanoTime() - stopBegins)).as("the time the app took to stop").isLessThan(LONGEST_STOP);
             }
+        }
+    }
+
+    private static void awaitTheOutputOf(AppStartedAsTheImageStartsIt app, String text) throws Exception {
+        long deadline = System.nanoTime() + ARRIVAL_LIMIT.toNanos();
+        while (!app.outputSoFar().contains(text)) {
+            assertThat(System.nanoTime()).as("the app wrote \"%s\" in time", text).isLessThan(deadline);
+            Thread.sleep(100);
         }
     }
 
