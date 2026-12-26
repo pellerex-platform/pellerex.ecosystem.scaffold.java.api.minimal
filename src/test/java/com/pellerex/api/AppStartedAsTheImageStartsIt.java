@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
 import java.util.jar.JarOutputStream;
@@ -53,6 +54,9 @@ final class AppStartedAsTheImageStartsIt implements AutoCloseable {
 
     /** How long one call may take. */
     private static final Duration CALL_TIME_LIMIT = Duration.ofSeconds(10);
+
+    /** More than the app can take when it does as it should: 20 seconds for its open calls, 10 for its last sends. */
+    private static final Duration STOP_TIME_LIMIT = Duration.ofSeconds(60);
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final Process app;
@@ -108,11 +112,19 @@ final class AppStartedAsTheImageStartsIt implements AutoCloseable {
     }
 
     HttpResponse<String> call(String method, String pathAndQuery) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + pathAndQuery))
+        return http.send(request(method, pathAndQuery), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Makes one call and does not wait for its reply. */
+    CompletableFuture<HttpResponse<String>> startGetting(String path) {
+        return http.sendAsync(request("GET", path), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpRequest request(String method, String pathAndQuery) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + pathAndQuery))
                 .method(method, HttpRequest.BodyPublishers.noBody())
                 .timeout(CALL_TIME_LIMIT)
                 .build();
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     /**
@@ -142,31 +154,44 @@ final class AppStartedAsTheImageStartsIt implements AutoCloseable {
                 .collect(Collectors.joining("\n"));
     }
 
-    /** Stops the app as Kubernetes does, with the stop signal, and waits for it to end. */
+    /** Tells the app to stop as Kubernetes does, with the stop signal, and does not wait for it to end. */
+    void tellToStop() {
+        app.destroy();
+    }
+
+    /** Stops the app and waits for it to end. */
     @Override
     public void close() throws InterruptedException {
-        app.destroy();
-        if (!app.waitFor(30, TimeUnit.SECONDS)) {
+        tellToStop();
+        if (!app.waitFor(STOP_TIME_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
             app.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
         }
     }
 
     private void waitUntilItAnswers() throws IOException, InterruptedException {
         long deadline = System.nanoTime() + START_TIME_LIMIT.toNanos();
+        String lastTry = "no reply";
         while (System.nanoTime() < deadline) {
             if (!app.isAlive()) {
                 throw new IllegalStateException("the app stopped as it started:\n" + outputSoFar());
             }
             try {
-                if (get("/health/startup").statusCode() == 200) {
+                int status = get("/health/startup").statusCode();
+                if (status == 200) {
                     return;
                 }
+                lastTry = "status " + status;
             } catch (IOException notListeningYet) {
                 // Tomcat has not opened its port yet
+                lastTry = notListeningYet.toString();
             }
             Thread.sleep(250);
         }
-        throw new IllegalStateException("the app did not answer within " + START_TIME_LIMIT + ":\n" + outputSoFar());
+        IllegalStateException noAnswer = new IllegalStateException(
+                "the app did not answer within " + START_TIME_LIMIT + ", the last try got " + lastTry + ":\n" + outputSoFar());
+        // The test never gets this app, so nothing else would stop it
+        close();
+        throw noAnswer;
     }
 
     /** A jar of nothing but a manifest: the main class, and the classpath it runs on. */

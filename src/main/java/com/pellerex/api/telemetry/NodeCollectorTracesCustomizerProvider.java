@@ -25,6 +25,9 @@ import io.opentelemetry.sdk.autoconfigure.spi.AutoConfigurationCustomizerProvide
  *   <li>no value is too long for the collector ({@link ValueCuttingSpanExporter}).
  * </ul>
  *
+ * <p>When the app is told to stop, the agent waits for the calls the app still serves before it sends
+ * its last records ({@link OpenCallAwaitingSpanProcessor}).
+ *
  * <p>The agent finds both parts through the file that names them in META-INF/services, in the
  * extension's own jar (pom.xml), and loads each once, as it starts.
  */
@@ -36,6 +39,7 @@ public final class NodeCollectorTracesCustomizerProvider implements AutoConfigur
                 .addSamplerCustomizer((configuredSampler, settings) -> new HealthCallsLeftOutSampler())
                 .addTracerProviderCustomizer((tracerProvider, settings) ->
                         tracerProvider.addSpanProcessor(new RequestNamingSpanProcessor()))
+                .addSpanProcessorCustomizer((sendingProcessor, settings) -> new OpenCallAwaitingSpanProcessor(sendingProcessor))
                 // A span passes from the outermost to the OTLP exporter, so its values are cut last
                 .addSpanExporterCustomizer((otlpExporter, settings) -> new QueryTextRemovingSpanExporter(
                         new RequestNamingSpanExporter(new ValueCuttingSpanExporter(otlpExporter))));

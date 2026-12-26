@@ -152,8 +152,11 @@ class NodeCollectorTracesTest {
         /** How long the app is called for: past the first send, which waits 10 seconds for an answer before it gives up. */
         private static final Duration CALLING_TIME = Duration.ofSeconds(12);
 
-        /** The slowest answer allowed: the sample route answers in a few milliseconds. */
-        private static final Duration SLOWEST_ANSWER = Duration.ofSeconds(1);
+        /**
+         * The slowest answer allowed. The sample route answers in a few milliseconds, a busy build machine can
+         * stand still for a second or two, and a call that waited for the collector would take the 10 seconds.
+         */
+        private static final Duration SLOWEST_ANSWER = Duration.ofSeconds(5);
 
         private SilentNodeCollector collector;
         private AppStartedAsTheImageStartsIt app;
