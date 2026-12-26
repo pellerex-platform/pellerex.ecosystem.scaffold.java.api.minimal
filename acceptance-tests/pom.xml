@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- The app's acceptance tests: a pack that knows the running app only by its address, as any
+         client does. Every test is typed Release, Acceptance or both, and acceptance-tests/run.sh
+         runs exactly the set it is asked for. It is a project of its own, not a module of the app's
+         pom.xml: the pack must build with the app's code absent, and nothing it uses is in the app's
+         image or its lockfile.json. -->
+    <groupId>acceptancetests</groupId>
+    <artifactId>acceptance-tests</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Where the tests are compiled to. run.sh names its own scratch folder, so a run leaves
+             nothing in the repository and never runs a class an earlier run left. -->
+        <acceptance.tests.build.folder>${project.basedir}/target</acceptance.tests.build.folder>
+    </properties>
+
+    <!-- Maven Central first, so only what it does not hold is asked for at the feed Pellerex
+         publishes its libraries on. The app itself takes nothing from that feed. -->
+    <repositories>
+        <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+        <repository>
+            <id>CommonLibrary</id>
+            <url>https://pkgs.dev.azure.com/Pellerex/Public/_packaging/CommonLibrary/maven/v1</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <!-- The machinery: Pellerex's testing library, whose acceptance part holds the client the
+             tests call the app with, set-up and tear-down, the program that runs the tests, the
+             checks every run makes, and the adapter run.sh calls to write the result file. It
+             brings JUnit in the version it is checked with. All of it moves to a new version by
+             this one number. -->
+        <dependency>
+            <groupId>com.pellerex</groupId>
+            <artifactId>testing</artifactId>
+            <version>1.0.0</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <directory>${acceptance.tests.build.folder}</directory>
+        <!-- The three plugins a run uses, pinned so every run builds the pack the same way. -->
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>3.11.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-resources-plugin</artifactId>
+                    <version>3.5.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.16.0</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

@@ -34,6 +34,7 @@ opentelemetry.properties      # the OpenTelemetry agent's settings: the app's na
 src/main/java/com/pellerex/api # Application, controllers, config, web advice, model, telemetry (the OpenTelemetry agent extension)
 src/main/resources             # application.yml + application-{staging,production,qualityassurance}.yml
 src/test/java/com/pellerex/api # health, sample+validation, error answers, configtree secret, website list, no-store, node collector traces and log lines tests
+acceptance-tests/              # black-box tests of the running app, a Maven project of their own; no part of the app or its image
 infrastructure/
   Helm/                        # Deployment+Service(ClusterIP 80-><port-number>)+ServiceAccount, health probes; reached only through the Pellerex gateway inside the cluster, no public address
   secret-provider-class-*.yaml # CSI SecretProviderClass per env (file mount only)
@@ -101,6 +102,23 @@ a test fails. The same run on your machine writes the results under `target/unit
 ```bash
 docker buildx build --target unit-test-results --output type=local,dest=target/unit-test-results .
 ```
+
+## Acceptance Tests
+
+`acceptance-tests/` holds the app's acceptance tests: black-box tests that call the running app over HTTP, as any client does, and never load its code. It is a Maven project of its own, not a module of the app's `pom.xml`, so nothing it uses reaches the app, its image or `lockfile.json`.
+
+- **The machinery is one package.** `com.pellerex:testing`, Pellerex's testing library for Java, holds in its acceptance part the client the tests call the app with, set-up and tear-down, the program that runs the tests, the checks every run makes, and the adapter that writes the result file. It brings JUnit with it. `acceptance-tests/pom.xml` pins its version, so moving to a new version changes that one number, and names the feed it comes from, which the app's own `pom.xml` does not need. The package's code and its own tests live in the `pellerex.ecosystem.sdk.testing.java` repository.
+- **Every test has a type.** Mark the test or its class `@Tag(TestTags.RELEASE)`, `@Tag(TestTags.ACCEPTANCE)`, or both. Release tests are the only ones that ever run against a deployed copy, so they must be safe on live: light, and touching only data they create. Acceptance tests run only against a local copy. A test with no type, or with any other tag, makes the run an error.
+- **Every test has a name of its own.** The result file keeps a test by its name alone, so two tests with one name, even in different classes, make the run an error.
+- **Run a set** against a running copy of the app, with a Java 21 JDK and Maven installed:
+  ```bash
+  acceptance-tests/run.sh --type Acceptance --target http://localhost:<port-number> --out result.json
+  ```
+  It ends with 0 when every test passed, 1 when a test failed, and 2 when the run itself broke. The result file holds every test with every request it sent and every response it got, with secrets taken out. It fetches the pack's packages first, since the adapter comes in the package; when they cannot be fetched, the run ends with 2 and Maven's errors, and no result file.
+- **Call the app** with `TestRun.client()`, using paths without a leading slash, such as `v1/hello`. When the run has a credential, a folder of files named in `ACCEPTANCE_TESTS_CREDENTIALS`, the client sends it.
+- **Set-up and tear-down.** Name each record a test creates with `TestData.name("kind")`, create it through the app's API, and register how to remove it with `TestData.removeAfterTest(name, client -> client.delete(...))`. Tear-down removes it after the test, even when the test fails. A record it could not remove fails the test, and the run's result names it, so it can be found by the run's id and removed by hand.
+- **Examples** are in `acceptance-tests/src/test/java/acceptancetests/examples`: one Release test, one Acceptance test, and one of both.
+- **`standup.yaml`** tells the stand-up tool how to start this app in a container for a local run.
 
 ## Provisioning tokens
 
