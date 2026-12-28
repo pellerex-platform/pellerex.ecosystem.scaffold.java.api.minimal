@@ -31,11 +31,11 @@ secretProviderClass:
 
 # CSI tmpfs file mount consumed by Spring via configtree:/mnt/secrets-store/ (JV-D6 / J4).
 volumes:
-  - name: RepoUniqueNormalisedIdentifier-api-keyvault-volume
+  - name: keyvault-volume
     csiSecretProviderClass: RepoUniqueNormalisedIdentifier-api-vault
 
 volumeMounts:
-  - name: RepoUniqueNormalisedIdentifier-api-keyvault-volume
+  - name: keyvault-volume
     mountPath: /mnt/secrets-store
 
 # Writable emptyDir for the daily-rolling file sinks (must match LOG_FILE_DIRECTORY above).
