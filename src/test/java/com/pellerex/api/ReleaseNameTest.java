@@ -20,7 +20,7 @@ class ReleaseNameTest {
 
     @Test
     void theAppIsInstalledUnderANameOfItsOwnInEveryEnvironment() throws IOException {
-        // The Dockerfile's unit-tests stage has no release file: .dockerignore leaves .github out
+        // The Dockerfile's unit-tests stage does not copy the release file in
         assumeTrue(Files.exists(RELEASE_FILE), "the release file is not in this build");
 
         assertThat(Files.readAllLines(RELEASE_FILE).stream().map(String::strip))
